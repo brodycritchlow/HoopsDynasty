@@ -1,0 +1,12 @@
+{
+  "gameEngine ctx[12]": "playerBox",
+  "gameEngine ctx[14]": "lineups",
+  "gameEngine ctx[15]": "teamOffense",
+  "gameEngine ctx[16]": "score",
+  "gameEngine ctx[18]": "teamBox",
+  "gameEngine ctx[19]": "teamDefense",
+  "gameEngine ctx[20]": "clock",
+  "gameEngine ctx[21]": "period",
+  "gameEngine ctx[25]": "skillGapWeight",
+  "gameEngine ctx[29]": "increaseScore"
+}

@@ -1,0 +1,136 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Player Overview preview</title>
+<!--
+  Reconstruction of PlayerPagev2State._buildOverview (main.dart @ 0x3121e0) from scripts/lift.py output.
+  Structure, labels and style values come from the lifted code (functions/style.dart, light mode):
+    backColor F3F3F0, frontColor #FFFFFF, textColor #000000, plainText = Ciutadella + Colors.grey (#9E9E9E),
+    boldText = w700, cardShape radius 8, standardElevation 6, equalMarginSlim 8, equalMargin 16,
+    ListTile dense, donutChart = 60x60 CircularProgressIndicator strokeWidth 4 + centered number + label.
+  School colours/abbreviation come from assets/files/schools_default.txt. Player values are made up.
+-->
+<style>
+  @font-face { font-family: 'Ciutadella'; src: url('Ciutadella-Regular.otf'); }
+  :root {
+    --back: #F3F3F0; --front: #FFFFFF; --text: #000000; --grey: #9E9E9E;
+    --school: #00205B; --school2: #13B5EA;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; background: #d9d9d4; }
+  body { font-family: 'Ciutadella', -apple-system, sans-serif; display: flex; flex-direction: column; align-items: center; padding: 24px 16px; gap: 12px; }
+  .note { max-width: 390px; font: 12px/1.4 -apple-system, sans-serif; color: #555; }
+  .phone { width: 390px; max-width: 100%; background: var(--back); border-radius: 28px; overflow: hidden; box-shadow: 0 12px 40px rgba(0,0,0,.25); }
+  .appbar { background: var(--school); color: #fff; padding: 48px 16px 0; }
+  .appbar h1 { margin: 0 0 12px; font-size: 20px; font-weight: 700; }
+  .tabs { display: flex; gap: 0; }
+  .tabs div { flex: 1; text-align: center; padding: 12px 0; font-size: 14px; opacity: .7; }
+  .tabs .on { opacity: 1; border-bottom: 3px solid var(--school2); }
+  .scroll { padding: 0 0 16px; }
+  .card { background: var(--front); margin: 8px; border-radius: 8px;
+          box-shadow: 0 3px 6px rgba(0,0,0,.16), 0 3px 6px rgba(0,0,0,.10); }
+  .title { padding: 14px 16px 6px; color: var(--grey); font-size: 16px; }
+  .row { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; min-height: 40px; font-size: 14px; }
+  .row .l { color: var(--grey); }
+  .row .r { color: var(--text); font-weight: 700; }
+  .tile { display: flex; align-items: center; gap: 16px; padding: 12px 16px; }
+  .avatar { width: 40px; height: 40px; border-radius: 50%; background: var(--school); color: var(--school2);
+            display: grid; place-items: center; font-weight: 700; font-size: 12px; flex: none; }
+  .tile .mid { flex: 1; }
+  .tile .t1 { font-size: 16px; color: var(--text); }
+  .tile .t2 { font-size: 14px; color: var(--grey); }
+  .tile .tr { color: var(--grey); font-size: 14px; }
+  .bar { height: 4px; background: #e6e6e6; width: 140px; }
+  .bar > i { display: block; height: 100%; background: var(--school); }
+  .donuts { display: flex; justify-content: space-around; padding: 16px; }
+  .donut { display: flex; flex-direction: column; align-items: center; gap: 10px; }
+  .donut svg { width: 60px; height: 60px; transform: rotate(-90deg); }
+  .donut .wrap { position: relative; width: 60px; height: 60px; }
+  .donut .num { position: absolute; inset: 0; display: grid; place-items: center; font-size: 22px; font-weight: 700; }
+  .donut .lab { color: var(--grey); font-size: 14px; }
+  .upg { display: flex; justify-content: space-between; padding: 8px 16px 14px; gap: 8px; }
+  .upg div { flex: 1; text-align: center; border: 1px solid #e3e3e3; border-radius: 6px; padding: 8px 0; font-size: 12px; color: var(--grey); }
+</style>
+</head>
+<body>
+<div class="note">Reconstructed from lifted code (layout, labels, styles). Player data is placeholder — the real values come from a save file.</div>
+<div class="phone">
+  <div class="appbar">
+    <h1>Jordan Carter</h1>
+    <div class="tabs"><div class="on">Overview</div><div>Stats</div><div>History</div></div>
+  </div>
+  <div class="scroll">
+
+    <!-- only when experience >= playerUpgradeThreshold(player): 'Training' + 5 x _buildUpgradeTile -->
+    <div class="card">
+      <div class="title">Training</div>
+      <div class="upg"><div>SHO</div><div>INS</div><div>MID</div><div>TPT</div><div>DEF</div></div>
+    </div>
+
+    <!-- Card(ListTile(leading: _schoolAvatar, title: scheduleSchool(..), subtitle: mascot, trailing: 'W-L')) -->
+    <div class="card">
+      <div class="tile">
+        <div class="avatar">RAD</div>
+        <div class="mid"><div class="t1">#14 Radnor</div><div class="t2">Wildcats</div></div>
+        <div class="tr">12-4</div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="title">Information</div>
+      <div class="row"><span class="l">Hometown</span><span class="r">Philadelphia, PA</span></div>
+      <div class="row"><span class="l">Grade</span><span class="r">Junior</span></div>
+      <div class="row"><span class="l">Position</span><span class="r">SG</span></div>
+      <div class="row"><span class="l">Archetype</span><span class="r">Sharpshooter</span></div>
+      <div class="row"><span class="l">Experience</span><span class="bar"><i style="width:62%"></i></span></div>
+    </div>
+
+    <div class="card">
+      <div class="title">Measurements</div>
+      <div class="row"><span class="l">Height</span><span class="r">6'4"</span></div>
+      <div class="row"><span class="l">Weight</span><span class="r">195</span></div>
+    </div>
+
+    <!-- Row of 3 donutChart(schoolColorSensitive, schoolColorMatch.withOpacity(.5), value, text, label) -->
+    <div class="card">
+      <div class="title">Ratings</div>
+      <div class="donuts" id="donuts"></div>
+    </div>
+
+    <div class="card">
+      <div class="title">Recruiting Profile</div>
+      <div class="row"><span class="l">National Rank</span><span class="r">87</span></div>
+      <div class="row"><span class="l">Position Rank</span><span class="r">--</span></div>
+    </div>
+
+    <div class="card">
+      <div class="title">Draft</div>
+      <div class="row"><span class="l">Projected Draft Position</span><span class="r">N/A</span></div>
+    </div>
+
+    <!-- 'Awards' + ListTile(dense, title: award (textColor, bold), subtitle: seasons (grey)) per award -->
+    <div class="card">
+      <div class="title">Awards</div>
+      <div class="tile" style="padding:6px 16px"><div class="mid"><div class="t1" style="font-weight:700;font-size:14px">All-Conference 2nd Team</div><div class="t2">2021</div></div></div>
+      <div class="tile" style="padding:6px 16px 12px"><div class="mid"><div class="t1" style="font-weight:700;font-size:14px">Conference Freshman of the Year</div><div class="t2">2020</div></div></div>
+    </div>
+  </div>
+</div>
+<script>
+  // donut value = bind((rating - 50) * 2, 0, 100) / 100, as in the lifted code
+  const ratings = [['OVR', 78], ['OFF', 82], ['DEF', 69]];
+  const host = document.getElementById('donuts');
+  const r = 28, c = 2 * Math.PI * r;
+  for (const [label, v] of ratings) {
+    const frac = Math.max(0, Math.min(100, (v - 50) * 2)) / 100;
+    host.insertAdjacentHTML('beforeend',
+      `<div class="donut"><div class="wrap">
+         <svg viewBox="0 0 60 60"><circle cx="30" cy="30" r="${r}" fill="none" stroke="rgba(19,181,234,.5)" stroke-width="4"/>
+         <circle cx="30" cy="30" r="${r}" fill="none" stroke="var(--school)" stroke-width="4" stroke-dasharray="${c * frac} ${c}"/></svg>
+         <div class="num">${v}</div></div><div class="lab">${label}</div></div>`);
+  }
+</script>
+</body>
+</html>
