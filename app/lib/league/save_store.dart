@@ -1,0 +1,177 @@
+import 'dart:convert';
+import 'dart:io';
+import 'dart:isolate';
+
+import '../data/game_data.dart';
+import 'league.dart';
+import 'save_codec.dart';
+
+/// One row of the original `Saves` table (DBSaveHelper): what the Load Game list shows without
+/// opening the save.
+class SaveMeta {
+  SaveMeta({
+    required this.id,
+    required this.dateCreated,
+    required this.dateModified,
+    required this.season,
+    required this.week,
+    required this.usercoach,
+    required this.userschool,
+    required this.ssnw,
+    required this.ssnl,
+    required this.progw,
+    required this.progl,
+    required this.userschoolname,
+    required this.userschoolmascot,
+    required this.color,
+    required this.font,
+  });
+
+  factory SaveMeta.of(League l, {required int id, required DateTime created}) {
+    final s = l.userSchool;
+    return SaveMeta(
+      id: id,
+      dateCreated: created,
+      dateModified: DateTime.now(),
+      season: l.userSeason,
+      week: l.userWeek,
+      usercoach: l.userCoach.id,
+      userschool: s.id,
+      ssnw: s.ssnw,
+      ssnl: s.ssnl,
+      progw: s.progw,
+      progl: s.progl,
+      userschoolname: s.school,
+      userschoolmascot: s.mascot,
+      color: s.primaryColor,
+      font: s.font,
+    );
+  }
+
+  factory SaveMeta.fromJson(Map<String, dynamic> j) => SaveMeta(
+    id: j['id'] as int,
+    dateCreated: DateTime.fromMillisecondsSinceEpoch(j['dateCreated'] as int),
+    dateModified: DateTime.fromMillisecondsSinceEpoch(j['dateModified'] as int),
+    season: j['season'] as int,
+    week: j['week'] as int,
+    usercoach: j['usercoach'] as int,
+    userschool: j['userschool'] as int,
+    ssnw: j['ssnw'] as int,
+    ssnl: j['ssnl'] as int,
+    progw: j['progw'] as int,
+    progl: j['progl'] as int,
+    userschoolname: j['userschoolname'] as String,
+    userschoolmascot: j['userschoolmascot'] as String,
+    color: j['color'] as String,
+    font: j['font'] as String,
+  );
+
+  final int id;
+  final DateTime dateCreated, dateModified;
+  final int season, week, usercoach, userschool, ssnw, ssnl, progw, progl;
+  final String userschoolname, userschoolmascot, color, font;
+
+  int get seasonYear => season + 2018;
+
+  Map<String, dynamic> toJson() => {
+    'id': id,
+    'dateCreated': dateCreated.millisecondsSinceEpoch,
+    'dateModified': dateModified.millisecondsSinceEpoch,
+    'season': season,
+    'week': week,
+    'usercoach': usercoach,
+    'userschool': userschool,
+    'ssnw': ssnw,
+    'ssnl': ssnl,
+    'progw': progw,
+    'progl': progl,
+    'userschoolname': userschoolname,
+    'userschoolmascot': userschoolmascot,
+    'color': color,
+    'font': font,
+  };
+}
+
+/// Save slots on disk: `saves/<id>.meta.json` (the Saves row) and `saves/<id>.save.gz` (the league).
+/// The original used one SQLite database per save. Plain gzip'd JSON keeps this dependency-free and
+/// readable. A season of box scores is about 0.5 MB compressed.
+class SaveStore {
+  SaveStore(this._root);
+
+  /// Directory provider, so tests can point at a temp folder (the app uses the documents directory).
+  final Future<Directory> Function() _root;
+
+  Future<Directory> _dir() async {
+    final d = Directory('${(await _root()).path}/saves');
+    if (!d.existsSync()) await d.create(recursive: true);
+    return d;
+  }
+
+  File _meta(Directory d, int id) => File('${d.path}/$id.meta.json');
+  File _data(Directory d, int id) => File('${d.path}/$id.save.gz');
+
+  /// Saves, most recently played first.
+  Future<List<SaveMeta>> list() async {
+    final d = await _dir();
+    final out = <SaveMeta>[];
+    await for (final f in d.list()) {
+      if (f is! File || !f.path.endsWith('.meta.json')) continue;
+      try {
+        final meta = SaveMeta.fromJson(jsonDecode(await f.readAsString()) as Map<String, dynamic>);
+        if (_data(d, meta.id).existsSync()) out.add(meta);
+      } on Object {
+        // unreadable row: skip it rather than hide every other save
+      }
+    }
+    out.sort((a, b) => b.dateModified.compareTo(a.dateModified));
+    return out;
+  }
+
+  /// Writes the league to its slot, assigning a new slot on the first save. Each file is written to a
+  /// temp file and renamed, so a crash mid-save leaves the previous save intact.
+  Future<SaveMeta> save(League l) async {
+    final d = await _dir();
+    if (l.saveId == null) {
+      final ids = (await list()).map((m) => m.id);
+      l.saveId = ids.isEmpty ? 1 : ids.reduce((a, b) => a > b ? a : b) + 1;
+      l.dateCreated = DateTime.now();
+    }
+    final id = l.saveId!;
+    final meta = SaveMeta.of(l, id: id, created: l.dateCreated ?? DateTime.now());
+    // The map is built here (it reads the live league); encoding and compressing ~10 MB of JSON runs
+    // in a background isolate so the UI doesn't stutter.
+    final json = leagueToSave(l);
+    final bytes = await _encode(json);
+    await _atomicWrite(_data(d, id), bytes);
+    await _atomicWrite(_meta(d, id), utf8.encode(jsonEncode(meta.toJson())));
+    return meta;
+  }
+
+  Future<League> load(GameData data, int id) async {
+    final d = await _dir();
+    final raw = await _data(d, id).readAsBytes();
+    final json = await _decode(raw);
+    final meta = SaveMeta.fromJson(jsonDecode(await _meta(d, id).readAsString()) as Map<String, dynamic>);
+    return leagueFromSave(data, json)
+      ..saveId = id
+      ..dateCreated = meta.dateCreated;
+  }
+
+  Future<void> delete(int id) async {
+    final d = await _dir();
+    for (final f in [_meta(d, id), _data(d, id)]) {
+      if (f.existsSync()) await f.delete();
+    }
+  }
+
+  Future<void> _atomicWrite(File f, List<int> bytes) async {
+    final tmp = File('${f.path}.tmp');
+    await tmp.writeAsBytes(bytes, flush: true);
+    await tmp.rename(f.path);
+  }
+}
+
+// Top-level so the isolate closures capture only their argument, not the league or the store.
+Future<List<int>> _encode(Map<String, dynamic> json) => Isolate.run(() => gzip.encode(utf8.encode(jsonEncode(json))));
+Future<Map<String, dynamic>> _decode(List<int> raw) =>
+    Isolate.run(() => jsonDecode(utf8.decode(gzip.decode(raw))) as Map<String, dynamic>);

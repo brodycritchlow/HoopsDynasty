@@ -1,0 +1,122 @@
+import 'dart:io';
+
+import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/carousel.dart';
+import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/offseason.dart';
+import 'package:campus_dynasty/league/recruiting.dart';
+import 'package:campus_dynasty/main.dart';
+import 'package:campus_dynasty/ui/app_state.dart';
+import 'package:campus_dynasty/ui/screens/recruit_filter.dart';
+import 'package:campus_dynasty/create/recruit_create.dart';
+import 'package:campus_dynasty/ui/screens/recruit_page.dart';
+import 'package:campus_dynasty/ui/screens/recruiting_screen.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import 'flow_test.dart' show settle;
+
+void main() {
+  late League l;
+  setUpAll(() async {
+    final data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
+    l = League.create(data, userSchoolId: 0, seed: 8);
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers();
+  });
+
+  test('ratingDisplay: the two grade scales', () {
+    expect(ratingDisplay(97), 'A+');
+    expect(ratingDisplay(96), 'A');
+    expect(ratingDisplay(60), 'D-');
+    expect(ratingDisplay(59), 'F');
+    expect(ratingDisplay(93, overall: true), 'A+');
+    expect(ratingDisplay(92, overall: true), 'A');
+    expect(ratingDisplay(58, overall: true), 'F');
+  });
+
+  test('filter: each condition narrows the list', () {
+    final all = l.recruits.length;
+    int count(RecruitFilter f) => l.recruits.where((r) => (f..affordable = f.affordable).matches(l, r)).length;
+    RecruitFilter all0() => RecruitFilter()..affordable = false;
+    expect(count(all0()), all);
+    expect(RecruitFilter().affordable, isTrue); // affordable is on by default
+    expect(count(all0()..position = 'C'), l.recruits.where((r) => r.position == 'C').length);
+    expect(count(all0()..potential = 'A'), lessThan(all));
+    expect(count(all0()..pipeline = true), lessThan(all));
+    final st = '${l.data.highSchoolList[l.recruits.first.highSchoolId]['state']}';
+    expect(count(all0()..state = st), greaterThan(0));
+    final affordable = count(RecruitFilter());
+    expect(affordable, l.recruits.where((r) => l.recruitPrestigeThreshold(r) <= l.userSchool.prestige).length);
+  });
+
+  testWidgets('Recruit page: budget, ratings grades, stats, schools', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    final r = l.uncommittedRecruits.first;
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(builder: (_) => RecruitPage(recruit: r)));
+    await settle(tester);
+    expect(find.textContaining('Budget: ${l.userBudget}', findRichText: true), findsOneWidget);
+    expect(find.byType(Slider), findsOneWidget);
+    await tester.tap(find.widgetWithText(Tab, 'Ratings'));
+    await settle(tester);
+    expect(find.text(ratingDisplay(r.pot)), findsWidgets);
+    await tester.tap(find.widgetWithText(Tab, 'Schools'));
+    await settle(tester);
+    expect(find.textContaining('%'), findsWidgets);
+  });
+
+  test('stars follow star1..star5 on the composite; minimum overall filters by grade', () {
+    final top = (l.recruits.toList()..sort((a, b) => a.natrank.compareTo(b.natrank))).first;
+    final c = RecruitFactory.recruitComposite(top);
+    expect(starThresholds.where((t) => c >= t).length, greaterThanOrEqualTo(3));
+    final f = RecruitFilter()..overall = 'B';
+    expect(l.recruits.where((r) => f.matches(l, r)).every((r) => r.overall > 78), isTrue);
+  });
+
+  testWidgets('Recruiting: row tap opens the quick sheet; its arrow opens the page; the filter dialog counts', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    expect(find.text('Scholarships'), findsOneWidget);
+    final first = (l.uncommittedRecruits.toList()..sort((a, b) => a.natrank.compareTo(b.natrank))).first;
+    await tester.tap(find.text(first.name).first);
+    await settle(tester);
+    expect(find.text('High School'), findsOneWidget);
+    expect(find.text('1st'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_forward).last);
+    await settle(tester);
+    expect(find.text('Ranking'), findsOneWidget);
+    await tester.pageBack();
+    await settle(tester);
+    await tester.tap(find.byTooltip('Filter'));
+    await settle(tester);
+    expect(find.textContaining('Matching Recruits: ', findRichText: true), findsOneWidget);
+    await tester.tap(find.text('Done'));
+    await settle(tester);
+  });
+}

@@ -1,0 +1,75 @@
+name: campus_dynasty
+description: "Campus Dynasty - college basketball dynasty sim (rebuild of the original 0.8.33 app)."
+publish_to: 'none'
+version: 0.9.0+1
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  cupertino_ui: ^1.1.7
+  file_picker: ^13.4.1
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  path_provider: ^2.1.6
+  shared_preferences: ^2.5.6
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+  integration_test:
+    sdk: flutter
+
+flutter:
+  uses-material-design: true
+  assets:
+    - assets/data/
+    - assets/images/
+    - assets/images/hs/
+    - assets/images/bs/
+    - assets/images/sc/
+  # Same families as the original FontManifest: Ciutadella for text, "0".."11" for school wordmarks.
+  fonts:
+    - family: Ciutadella
+      fonts:
+        - asset: fonts/Ciutadella-Regular.otf
+    - family: '0'
+      fonts:
+        - asset: fonts/Cal.otf
+    - family: '1'
+      fonts:
+        - asset: fonts/FSU.otf
+    - family: '2'
+      fonts:
+        - asset: fonts/Georgia.ttf
+    - family: '3'
+      fonts:
+        - asset: fonts/Illinois.otf
+    - family: '4'
+      fonts:
+        - asset: fonts/Kansas.otf
+    - family: '5'
+      fonts:
+        - asset: fonts/Marquette.ttf
+    - family: '6'
+      fonts:
+        - asset: fonts/Miami.otf
+    - family: '7'
+      fonts:
+        - asset: fonts/MSU.otf
+    - family: '8'
+      fonts:
+        - asset: fonts/TCU.otf
+    - family: '9'
+      fonts:
+        - asset: fonts/Uconn.otf
+    - family: '10'
+      fonts:
+        - asset: fonts/Villanova.otf
+    - family: '11'
+      fonts:
+        - asset: fonts/Washington.ttf
+    - family: CustomIcons
+      fonts:
+        - asset: fonts/CustomIcons.ttf

@@ -1,0 +1,41 @@
+{
+  "_about": "Results recorded from the original Campus Dynasty 0.8.33 app (screenshots / screen recording, Dec 2026). Add more games here: 'scores' needs winner/loser points; 'starters' is the five starters' combined line for one team. calibration_test.dart picks everything up automatically.",
+  "scores": [
+    {"source": "news wk37", "w": 72, "l": 59},
+    {"source": "news wk37", "w": 82, "l": 77},
+    {"source": "news wk36", "w": 77, "l": 66},
+    {"source": "news wk36", "w": 64, "l": 61},
+    {"source": "news wk35", "w": 71, "l": 70},
+    {"source": "schedule", "w": 82, "l": 41},
+    {"source": "schedule", "w": 71, "l": 62},
+    {"source": "schedule", "w": 71, "l": 56},
+    {"source": "schedule", "w": 71, "l": 55},
+    {"source": "schedule", "w": 69, "l": 39},
+    {"source": "schedule", "w": 88, "l": 49},
+    {"source": "schedule", "w": 85, "l": 66},
+    {"source": "schedule", "w": 92, "l": 76},
+    {"source": "recording ARI-UTU", "w": 70, "l": 65}
+  ],
+  "starters": [
+    {
+      "source": "recording ARI (70)",
+      "players": [
+        {"name": "Eli Pope", "p": 18, "a": 4, "r": 5, "s": 0, "b": 0, "to": 3, "f": 3, "fgm": 3, "fga": 10, "tpm": 0, "tpa": 1, "ftm": 12, "fta": 14},
+        {"name": "Sam Flynn", "p": 13, "a": 4, "r": 2, "s": 2, "b": 1, "to": 6, "f": 2, "fgm": 5, "fga": 9, "tpm": 0, "tpa": 0, "ftm": 3, "fta": 5},
+        {"name": "Jayden Brooks", "p": 10, "a": 2, "r": 7, "s": 0, "b": 0, "to": 0, "f": 2, "fgm": 4, "fga": 7, "tpm": 0, "tpa": 2, "ftm": 2, "fta": 3},
+        {"name": "Drew Schneider", "p": 10, "a": 1, "r": 14, "s": 0, "b": 0, "to": 0, "f": 1, "fgm": 4, "fga": 9, "tpm": 2, "tpa": 3, "ftm": 0, "fta": 0},
+        {"name": "Lance Beck", "p": 5, "a": 1, "r": 10, "s": 0, "b": 1, "to": 0, "f": 1, "fgm": 1, "fga": 10, "tpm": 0, "tpa": 1, "ftm": 3, "fta": 4}
+      ]
+    },
+    {
+      "source": "recording UTU (65)",
+      "players": [
+        {"name": "Charles Crosby", "p": 11, "a": 1, "r": 0, "s": 1, "b": 0, "to": 2, "f": 5, "fgm": 3, "fga": 9, "tpm": 1, "tpa": 4, "ftm": 4, "fta": 4},
+        {"name": "V.J. Dunlap", "p": 6, "a": 3, "r": 5, "s": 2, "b": 0, "to": 2, "f": 3, "fgm": 1, "fga": 9, "tpm": 0, "tpa": 1, "ftm": 4, "fta": 4},
+        {"name": "Jonathan Sharp", "p": 20, "a": 0, "r": 4, "s": 1, "b": 1, "to": 0, "f": 3, "fgm": 7, "fga": 14, "tpm": 3, "tpa": 4, "ftm": 3, "fta": 4},
+        {"name": "Jackson Vasquez", "p": 8, "a": 2, "r": 4, "s": 0, "b": 0, "to": 0, "f": 3, "fgm": 4, "fga": 12, "tpm": 0, "tpa": 2, "ftm": 0, "fta": 0},
+        {"name": "Damian Phelps", "p": 7, "a": 1, "r": 5, "s": 0, "b": 1, "to": 0, "f": 3, "fgm": 3, "fga": 8, "tpm": 1, "tpa": 2, "ftm": 0, "fta": 0}
+      ]
+    }
+  ]
+}

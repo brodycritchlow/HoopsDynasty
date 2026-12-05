@@ -174,7 +174,10 @@ class App:
         if o.is_cid('Double'):
             return 'double {!r}'.format(o.x['value'])
         if o.is_cid('Function'):
-            return 'Function {}'.format(func_name(o))
+            code = o.x.get('code')
+            ins = code.x.get('instructions') if has_x(code) and code.is_cid('Code') else None
+            at = ' @ 0x{:x}'.format(ins['data_addr']) if isinstance(ins, dict) and 'data_addr' in ins else ''
+            return 'Function {}{}'.format(func_name(o), at)
         if o.is_cid('Code'):
             return 'Code {}'.format(self.code_names.get(o.ref, '?'))
         if o.is_cid('Field'):

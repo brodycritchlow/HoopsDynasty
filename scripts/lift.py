@@ -18,6 +18,7 @@ import argparse
 import json
 import os
 import re
+import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -206,6 +207,16 @@ class Call(E):
         if self.recv is not None:
             return '{}.{}({})'.format(self.recv.r(100), self.fn, a)
         return '{}({})'.format(self.fn, a)
+
+
+class NamedArg(E):
+    def __init__(self, name, value):
+        self.name, self.value = name, value
+        self.dom = getattr(value, 'dom', 't')
+        self.type = getattr(value, 'type', None)
+
+    def render(self):
+        return '{}: {}'.format(self.name, self.value.render())
 
 
 class ListLit(E):
@@ -960,7 +971,11 @@ class Lifter:
             if ops[1].startswith('#'):
                 st['r'][ops[0]] = Lit(float(ops[1][1:]), 'd')
             else:
-                st['r'][ops[0] if not is_reg(ops[0]) else reg(ops[0])] = self.operand(st, ops[1])
+                v = self.operand(st, ops[1])
+                if re.fullmatch(r'd\d+', ops[0]) and isinstance(v, PoolVal) and v.kind == 'imm':
+                    # unboxed double constant: pool holds the raw IEEE-754 bits
+                    v = Lit(struct.unpack('<d', struct.pack('<Q', v.raw['raw_value'] & (2**64 - 1)))[0], 'd')
+                st['r'][ops[0] if not is_reg(ops[0]) else reg(ops[0])] = v
             return
         # ---- loads
         if mn in ('ldr', 'ldur', 'ldurh', 'ldurb', 'ldrb', 'ldrh', 'ldursw'):
@@ -1027,6 +1042,13 @@ class Lifter:
                 off0 = a.off if isinstance(a, Addr) else 0
                 self.set(st, d, Addr(base, off0 + (k if mn.startswith('add') else -k)))
                 return
+            if mn == 'add' and isinstance(a, ListLit) and len(ops) == 4 and is_reg(ops[2]):
+                # large array literals index past imm range: add xD, xArr, xIdx(smi const), lsl #2
+                iv = self.get(st, reg(ops[2]))
+                sm = re.fullmatch(r'lsl #(\d+)', ops[3].strip())
+                if isinstance(iv, Lit) and isinstance(iv.v, int) and sm:
+                    self.set(st, d, Addr(a, iv.v << int(sm.group(1))))
+                    return
             b2 = Lit(bv, 'u') if bv is not None else self.shifted(st, ops[2:])
             if mn.startswith('add') and ops[2].startswith('#') and a.dom == 't' and not isinstance(a, Lit):
                 # address arithmetic on an object (array element / field address)
@@ -1074,7 +1096,10 @@ class Lifter:
             return
         if mn in ('fneg', 'fabs', 'fsqrt'):
             a = st['r'].get(ops[1]) or Sym(ops[1])
-            st['r'][ops[0]] = Un('-', a, 'd') if mn == 'fneg' else Call(mn[1:], [a])
+            if mn == 'fneg' and isinstance(a, Lit) and isinstance(a.v, float):
+                st['r'][ops[0]] = Lit(-a.v, 'd')
+            else:
+                st['r'][ops[0]] = Un('-', a, 'd') if mn == 'fneg' else Call(mn[1:], [a])
             return
         if mn == 'scvtf':
             v = as_untagged(self.operand(st, ops[1]))
@@ -1169,7 +1194,33 @@ class Lifter:
         n = self.pop_count(b, idx)
         args = self.popn(st, n)
         st['stack'] += [None] * 0
+        args = self.label_named(st, args)
         self.call_named(st, name, args, sym)
+
+    def label_named(self, st, args):
+        """Wrap arguments in NamedArg using the ArgumentsDescriptor loaded into x4 for this call."""
+        ad = st['r'].pop('x4', None)
+        if not isinstance(ad, PoolVal) or ad.ref is None or not cdre.has_x(ad.ref):
+            return args
+        if not ad.ref.is_cid('ImmutableArray', 'Array'):
+            return args
+        vals = []
+        for it in ad.ref.x.get('value') or []:
+            if cdre.has_x(it) and it.is_cid('OneByteString', 'TwoByteString'):
+                vals.append(cdre.str_of(it))
+            elif cdre.has_x(it):
+                vals.append(it.x.get('value'))
+            else:
+                vals.append(it)
+        if len(vals) < 4 or not isinstance(vals[1], int) or vals[1] != len(args):
+            return args
+        names = vals[3:-1]
+        out = list(args)
+        for k in range(0, len(names) - 1, 2):
+            nm, pos = names[k], names[k + 1]
+            if isinstance(nm, str) and isinstance(pos, int) and 0 <= pos < len(out):
+                out[pos] = NamedArg(nm, out[pos])
+        return out
 
     def call_named(self, st, name, args, sym=None, dynamic=False):
         while args and isinstance(args[0], PoolVal) and args[0].desc.startswith('TypeArguments'):
@@ -1260,6 +1311,12 @@ class Lifter:
                     if s.kind == 'assign' and s.target is recv:
                         s.value = Call(label, rest, kind='new', type_=cls)
                         break
+                else:
+                    a = getattr(recv, 'alloc_stmt', None)
+                    if a is not None and a.kind == 'assign' and a.target is recv:
+                        a.value = Call(label, rest, kind='new', type_=cls)
+                    else:
+                        self.emit(stmt_assign(recv, Call(label, rest, kind='new', type_=cls)))
                 st['r']['x0'] = recv
                 return
             self.call_result(Call(label, rest, kind='new', type_=cls), st)

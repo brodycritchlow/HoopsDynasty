@@ -1,0 +1,321 @@
+import '../data/game_data.dart';
+import 'legacy.dart';
+import 'awards.dart';
+import '../engine/game_engine.dart';
+import '../model/coach.dart';
+import '../model/player.dart';
+import '../model/school.dart';
+import '../news/news_ai.dart';
+import '../util/helpers.dart';
+import '../model/recruit.dart';
+import 'carousel.dart';
+import 'history.dart';
+import 'recruiting.dart';
+import 'league.dart';
+
+/// Save format version; bump when the layout changes and add a migration in [leagueFromSave].
+const saveFormatVersion = 1;
+
+/// League -> JSON. Players, schools and coaches use the original's column names. Box scores are stored
+/// as lists in [boxKeys] order. Play-by-play is kept only for the user's own games, which can be
+/// replayed from the schedule. Older seasons are trimmed to scores and team totals for other schools'
+/// games, which keeps each extra season small. The original archived box scores only.
+Map<String, dynamic> leagueToSave(League l) {
+  // minutes are fractional; two decimals is plenty and keeps saves ~3x smaller
+  num compact(num v) {
+    if (v is int) return v;
+    final r = (v * 100).round();
+    return r % 100 == 0 ? r ~/ 100 : r / 100;
+  }
+
+  List<num> box(Map<String, num> b) => [for (final k in boxKeys) compact(b[k] ?? 0)];
+  final gameIndex = <PlayedGame, int>{};
+  for (var i = 0; i < l.games.length; i++) {
+    gameIndex[l.games[i]] = i;
+  }
+  return {
+    'version': saveFormatVersion,
+    'seed': l.seed,
+    'userSchoolId': l.userSchoolId,
+    'userWeek': l.userWeek,
+    'userSeason': l.userSeason,
+    'options': {
+      'liteMode': l.options.liteMode,
+      'autoUpgrade': l.options.autoUpgrade,
+      'unlimitedAge': l.options.unlimitedAge,
+    },
+    'schools': [for (final s in l.schools) s.toJson()],
+    'conferences': [for (final c in l.conferences) c.toJson()],
+    'players': [
+      for (final s in l.schools) ...[for (final p in l.rosters[s.id]!) p.toJson()],
+    ],
+    // only the former players an archived game still lists
+    'formerPlayers': () {
+      final referenced = {
+        for (final g in l.games) ...[
+          for (final p in g.result.homeRoster) p.id,
+          for (final p in g.result.awayRoster) p.id,
+        ],
+      };
+      return [
+        for (final p in l.formerPlayers.values)
+          if (referenced.contains(p.id)) p.toJson(),
+      ];
+    }(),
+    'coaches': [for (final c in l.coaches) c.toJson()],
+    'conferenceTournament': {
+      for (final e in l.conferenceTournament.entries)
+        e.key: [
+          for (final round in e.value)
+            [
+              for (final m in round) [m.home.id, m.away.id],
+            ],
+        ],
+    },
+    'schoolHistory': [for (final h in l.schoolHistory) h.toJson()],
+    'leagueHistory': [for (final h in l.leagueHistory) h.toJson()],
+    if (l.playerHistory.isNotEmpty) 'playerHistory': [for (final h in l.playerHistory) h.toJson()],
+    'draft': [for (final d in l.draft) d.toJson()],
+    if (l.weeklyRanks.isNotEmpty) 'weeklyRanks': {for (final e in l.weeklyRanks.entries) '${e.key}': e.value},
+    if (l.draftHistory.isNotEmpty) 'draftHistory': [for (final d in l.draftHistory) d.toJson()],
+    'userUpgradePoints': l.userUpgradePoints,
+    'recruits': [for (final r in l.recruits) r.toJson()],
+    if (l.walkOns.isNotEmpty) 'walkOns': l.walkOns.toList(),
+    'targets': [
+      for (final list in l.targets.values)
+        for (final t in list) t.toJson(),
+    ],
+    'userBudget': l.userBudget,
+    'trainingPoints': {for (final e in l.trainingPoints.entries) '${e.key}': e.value},
+    'trainingSpent': {for (final e in l.trainingSpent.entries) '${e.key}': e.value},
+    if (l.carousel != null) 'carousel': l.carousel!.toJson(),
+    if (l.hallOfFame.isNotEmpty) 'hallOfFame': [for (final h in l.hallOfFame.values) h.toJson()],
+    if (l.schoolRecords.isNotEmpty)
+      'schoolRecords': {
+        for (final e in l.schoolRecords.entries) '${e.key}': {for (final r in e.value.entries) r.key: r.value.toJson()},
+      },
+    if (l.seasonAwards.isNotEmpty) 'seasonAwards': [for (final a in l.seasonAwards) a.toJson()],
+    'nationalTournament': [
+      for (final round in l.nationalTournament)
+        [
+          for (final m in round) [m.home.id, m.away.id],
+        ],
+    ],
+    'schedule': [
+      for (final w in l.schedule)
+        [
+          for (final m in w) [m.home.id, m.away.id],
+        ],
+    ],
+    'games': [
+      for (final g in l.games)
+        {
+          'season': g.season,
+          'week': g.week,
+          'home': g.home.id,
+          'away': g.away.id,
+          'hs': g.result.homeScore,
+          'as': g.result.awayScore,
+          'ot': g.result.overtimes,
+          'hb': box(g.result.homeBox),
+          'ab': box(g.result.awayBox),
+          'hr': [for (final p in g.result.homeRoster) p.id],
+          'ar': [for (final p in g.result.awayRoster) p.id],
+          // players who didn't play have an all-zero line: not stored, rebuilt on load. Past seasons keep
+          // player lines only for the user's games; other old games keep the score and team totals.
+          'pb': {
+            if (g.season == l.userSeason || g.involves(l.userSchoolId))
+              for (final e in g.result.playerBox.entries)
+                if (e.value.values.any((v) => v != 0)) '${e.key}': box(e.value),
+          },
+          if (g.involves(l.userSchoolId))
+            'feed': [
+              for (final f in g.result.feed) [f.half, f.time, f.homeScore, f.awayScore, f.school, f.event],
+            ],
+        },
+    ],
+    'news': [
+      for (final n in l.news)
+        {
+          'season': n.season,
+          'week': n.week,
+          'story': n.story,
+          'link': n.link,
+          'linktype': n.linktype,
+          'game': n.game == null ? -1 : (gameIndex[n.game!] ?? -1),
+          if (n.tournament != null) 'tournament': n.tournament,
+          if (n.recap is Recap)
+            'recap': {
+              'headline': (n.recap! as Recap).headline,
+              'lede': (n.recap! as Recap).lede,
+              'stats': (n.recap! as Recap).stats,
+              'source': (n.recap! as Recap).source.name,
+            },
+        },
+    ],
+  };
+}
+
+/// JSON -> League. The random stream is re-seeded from the league seed and the current week, so a
+/// loaded game is reproducible but does not continue the exact stream it was saved from.
+League leagueFromSave(GameData data, Map<String, dynamic> j) {
+  final version = j['version'] as int;
+  if (version > saveFormatVersion) {
+    throw FormatException('Save was made by a newer version (format $version)');
+  }
+  final seed = j['seed'] as int;
+  final season = j['userSeason'] as int, week = j['userWeek'] as int;
+  final l = League.restore(data, Rng(Object.hash(seed, season, week) & 0x7fffffff), seed: seed);
+  l.userSchoolId = j['userSchoolId'] as int;
+  l.userWeek = week;
+  l.userSeason = season;
+  final o = j['options'] as Map<String, dynamic>;
+  l.options = GameOptions(
+    liteMode: o['liteMode'] as bool,
+    autoUpgrade: o['autoUpgrade'] as bool,
+    unlimitedAge: o['unlimitedAge'] as bool,
+  );
+
+  l.schools = [for (final s in j['schools'] as List) School.fromJson(s as Map<String, dynamic>)];
+  l.schoolById = {for (final s in l.schools) s.id: s};
+  l.conferences = [for (final c in j['conferences'] as List) Conference.fromJson(c as Map<String, dynamic>)];
+
+  final players = [for (final p in j['players'] as List) Player.fromJson(p as Map<String, dynamic>)];
+  for (final p in (j['formerPlayers'] as List?) ?? const []) {
+    final former = Player.fromJson(p as Map<String, dynamic>);
+    l.formerPlayers[former.id] = former;
+  }
+  final playerById = {...l.formerPlayers, for (final p in players) p.id: p};
+  l.rosters = {for (final s in l.schools) s.id: <Player>[]};
+  for (final p in players) {
+    l.rosters[p.schoolid]?.add(p);
+  }
+
+  l.coaches = [for (final c in j['coaches'] as List) Coach.fromJson(c as Map<String, dynamic>)];
+  l.coachBySchool = {
+    for (final c in l.coaches)
+      if (c.schoolid >= 0) c.schoolid: c,
+  };
+
+  l.schedule = [
+    for (final w in j['schedule'] as List)
+      [for (final m in w as List) (home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!)],
+  ];
+
+  // added after format 1 shipped: optional
+  for (final e in ((j['conferenceTournament'] as Map?) ?? const {}).entries) {
+    l.conferenceTournament[e.key as String] = [
+      for (final round in e.value as List)
+        [for (final m in round as List) (home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!)],
+    ];
+  }
+
+  for (final h in (j['schoolHistory'] as List?) ?? const []) {
+    l.schoolHistory.add(SchoolSeason.fromJson(h as Map<String, dynamic>));
+  }
+  for (final h in (j['playerHistory'] as List?) ?? const []) {
+    l.playerHistory.add(PlayerSeason.fromJson(h as Map<String, dynamic>));
+  }
+  for (final h in (j['leagueHistory'] as List?) ?? const []) {
+    l.leagueHistory.add(LeagueSeason.fromJson(h as Map<String, dynamic>));
+  }
+  for (final d in (j['draft'] as List?) ?? const []) {
+    l.draft.add(DraftPick.fromJson(d as Map<String, dynamic>));
+  }
+  for (final e in ((j['weeklyRanks'] as Map?) ?? const {}).entries) {
+    l.weeklyRanks[int.parse(e.key as String)] = (e.value as List).cast<int>();
+  }
+  for (final d in (j['draftHistory'] as List?) ?? const []) {
+    l.draftHistory.add(DraftPick.fromJson(d as Map<String, dynamic>));
+  }
+  l.userUpgradePoints = (j['userUpgradePoints'] as int?) ?? 0;
+  l.walkOns.addAll(((j['walkOns'] as List?) ?? const []).cast<int>());
+  for (final r in (j['recruits'] as List?) ?? const []) {
+    l.recruits.add(Recruit.fromJson(r as Map<String, dynamic>));
+  }
+  for (final t in (j['targets'] as List?) ?? const []) {
+    final target = Target.fromJson(t as Map<String, dynamic>);
+    l.targets.putIfAbsent(target.recruit, () => []).add(target);
+  }
+  l.userBudget = (j['userBudget'] as int?) ?? 0;
+  for (final e in ((j['trainingPoints'] as Map?) ?? const {}).entries) {
+    l.trainingPoints[int.parse(e.key as String)] = e.value as int;
+  }
+  for (final e in ((j['trainingSpent'] as Map?) ?? const {}).entries) {
+    l.trainingSpent[int.parse(e.key as String)] = Map<String, int>.from(e.value as Map);
+  }
+  if (j['carousel'] != null) l.carousel = CarouselWeek.fromJson(j['carousel'] as Map<String, dynamic>);
+  for (final h in (j['hallOfFame'] as List?) ?? const []) {
+    final f = HallOfFamer.fromJson(h as Map<String, dynamic>);
+    l.hallOfFame[f.id] = f;
+  }
+  for (final e in ((j['schoolRecords'] as Map?) ?? const {}).entries) {
+    l.schoolRecords[int.parse(e.key as String)] = {
+      for (final r in (e.value as Map).entries) r.key as String: SchoolRecord.fromJson(r.value as Map<String, dynamic>),
+    };
+  }
+  for (final a in (j['seasonAwards'] as List?) ?? const []) {
+    l.seasonAwards.add(SeasonAwards.fromJson(a as Map<String, dynamic>));
+  }
+  for (final round in (j['nationalTournament'] as List?) ?? const []) {
+    l.nationalTournament.add([
+      for (final m in round as List) (home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!),
+    ]);
+  }
+
+  Map<String, num> box(List b) => {for (var i = 0; i < boxKeys.length; i++) boxKeys[i]: b[i] as num};
+  for (final g in j['games'] as List) {
+    final m = g as Map<String, dynamic>;
+    final feed = [
+      for (final f in (m['feed'] as List?) ?? const [])
+        FeedEvent(f[0] as int, f[1] as int, f[2] as int, f[3] as int, f[4] as int, f[5] as String),
+    ];
+    // players who have since left the league are dropped from the archived roster
+    List<Player> roster(String k) => [
+      for (final id in m[k] as List)
+        if (playerById[id] != null) playerById[id]!,
+    ];
+    final result = GameResult(
+      home: l.schoolById[m['home'] as int]!,
+      away: l.schoolById[m['away'] as int]!,
+      homeScore: m['hs'] as int,
+      awayScore: m['as'] as int,
+      homeBox: box(m['hb'] as List),
+      awayBox: box(m['ab'] as List),
+      homeRoster: roster('hr'),
+      awayRoster: roster('ar'),
+      playerBox: {
+        for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: {for (final k in boxKeys) k: 0},
+        for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): box(e.value as List),
+      },
+      feed: feed,
+      overtimes: m['ot'] as int,
+    );
+    l.games.add(PlayedGame(m['season'] as int, m['week'] as int, result));
+  }
+
+  for (final n in j['news'] as List) {
+    final m = n as Map<String, dynamic>;
+    final gi = m['game'] as int;
+    final story = NewsStory(
+      season: m['season'] as int,
+      week: m['week'] as int,
+      story: m['story'] as String,
+      link: m['link'] as int,
+      linktype: m['linktype'] as String,
+      game: gi >= 0 && gi < l.games.length ? l.games[gi] : null,
+      tournament: m['tournament'] as String?,
+    );
+    final r = m['recap'] as Map<String, dynamic>?;
+    if (r != null) {
+      story.recap = Recap(
+        r['headline'] as String,
+        r['lede'] as String,
+        r['stats'] as String,
+        RecapSource.values.byName(r['source'] as String),
+      );
+    }
+    l.news.add(story);
+  }
+  return l;
+}
