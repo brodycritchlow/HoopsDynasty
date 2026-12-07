@@ -224,6 +224,10 @@ class League {
 
   /// The user's coach; after retiring (a new coach in the same universe) he may be between jobs
   /// for the rest of the carousel, so fall back to the coach flagged as the user's.
+  /// The "256" in the original's rank formulas (the worst national rank of the built-in universe; Lite
+  /// Mode kept it too). A custom universe of any size uses its own school count.
+  int get rankScale => data.isCustom ? schools.length : 256;
+
   Coach get userCoach {
     final c = coachBySchool[userSchoolId];
     if (c != null && c.userCoach == 1) return c;
@@ -243,7 +247,8 @@ class League {
     l.options = options;
     final f = LeagueFactory(data, l.rng);
     l.schools = f.createSchools();
-    if (options.liteMode) l.schools = l.schools.where((s) => s.id < 128).toList();
+    // Lite Mode trims the built-in universe to 128; a custom universe keeps every school
+    if (options.liteMode && !data.isCustom) l.schools = l.schools.where((s) => s.id < 128).toList();
     l.schoolById = {for (final s in l.schools) s.id: s};
     var nextId = 0;
     final all = <Player>[];
@@ -323,14 +328,81 @@ class League {
     return null;
   }
 
-  /// The last game [schoolId] played this season.
-  PlayedGame? lastGame(int schoolId) {
-    for (final g in games.reversed) {
-      if (g.season != userSeason) break;
-      if (g.involves(schoolId)) return g;
+  // [games] keeps every season (box scores and all) and is only ever appended to, in season order,
+  // so this season's games are its tail. Lookups go through a per-school index of that tail instead of
+  // scanning every game ever played, which made each season slower than the last.
+  final Map<int, List<PlayedGame>> _seasonBySchool = {};
+  int _indexedSeason = -1, _indexedLength = 0;
+
+  /// Index of the first game of this season in [games].
+  int get thisSeasonStart {
+    var i = games.length;
+    while (i > 0 && games[i - 1].season == userSeason) {
+      i--;
     }
-    return null;
+    return i;
   }
+
+  /// This season's games, in order.
+  Iterable<PlayedGame> get thisSeasonGames => games.skip(thisSeasonStart);
+
+  List<PlayedGame> _thisSeasonOf(int schoolId) {
+    if (_indexedSeason != userSeason || games.length < _indexedLength) {
+      _seasonBySchool.clear();
+      _indexedSeason = userSeason;
+      _indexedLength = thisSeasonStart;
+    }
+    for (; _indexedLength < games.length; _indexedLength++) {
+      final g = games[_indexedLength];
+      if (g.season != userSeason) continue;
+      _seasonBySchool.putIfAbsent(g.home.id, () => []).add(g);
+      _seasonBySchool.putIfAbsent(g.away.id, () => []).add(g);
+    }
+    return _seasonBySchool[schoolId] ?? const [];
+  }
+
+  // [schoolHistory] is append-only too (256 rows a season); per-school lookups go through this index
+  // rather than scanning every row, which recruiting does for every recruit x school pair.
+  final Map<int, List<SchoolSeason>> _historyBySchool = {};
+  int _historyIndexed = 0;
+  SchoolSeason? _historyFirst, _historyLast;
+
+  /// [schoolId]'s history rows, oldest season first.
+  List<SchoolSeason> historyOf(int schoolId) {
+    // anything but an append (an edit or removal) moves the rows at the indexed boundary: rebuild
+    if (_historyIndexed > 0 &&
+        (schoolHistory.length < _historyIndexed ||
+            !identical(schoolHistory.first, _historyFirst) ||
+            !identical(schoolHistory[_historyIndexed - 1], _historyLast))) {
+      _historyBySchool.clear();
+      _historyIndexed = 0;
+    }
+    for (; _historyIndexed < schoolHistory.length; _historyIndexed++) {
+      final h = schoolHistory[_historyIndexed];
+      _historyBySchool.putIfAbsent(h.school, () => []).add(h);
+    }
+    if (schoolHistory.isNotEmpty) {
+      _historyFirst = schoolHistory.first;
+      _historyLast = schoolHistory.last;
+    }
+    final rows = _historyBySchool[schoolId];
+    if (rows == null) return const [];
+    // rows are added season by season; keep them sorted in case a save lists them out of order
+    for (var i = 1; i < rows.length; i++) {
+      if (rows[i].season < rows[i - 1].season) {
+        rows.sort((a, b) => a.season.compareTo(b.season));
+        break;
+      }
+    }
+    return rows;
+  }
+
+  // getPlayersCareerRecord's running tally (legacy.dart), extended as games are added.
+  final Map<int, (int, int)> careerRecordTally = {};
+  int careerRecordLength = 0;
+
+  /// The last game [schoolId] played this season.
+  PlayedGame? lastGame(int schoolId) => _thisSeasonOf(schoolId).lastOrNull;
 
   /// isSchoolEliminated / eliminated(): lost its last game after week 31, or the season is
   /// over (week 41+).
@@ -350,14 +422,19 @@ class League {
   bool get userEliminated => isSchoolEliminated(userSchoolId);
 
   PlayedGame? playedGame(int schoolId, int week, {int? season}) {
+    if (season == null || season == userSeason) {
+      for (final g in _thisSeasonOf(schoolId).reversed) {
+        if (g.week == week) return g;
+      }
+      return null;
+    }
     for (final g in games.reversed) {
-      if (g.week == week && g.involves(schoolId) && g.season == (season ?? userSeason)) return g;
+      if (g.week == week && g.involves(schoolId) && g.season == season) return g;
     }
     return null;
   }
 
-  List<PlayedGame> seasonGames(int schoolId) =>
-      games.where((g) => g.season == userSeason && g.involves(schoolId)).toList();
+  List<PlayedGame> seasonGames(int schoolId) => List.of(_thisSeasonOf(schoolId));
 
   /// getSchoolMomentum (functions/school.dart).
   double momentum(School school) {

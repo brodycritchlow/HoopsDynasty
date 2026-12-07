@@ -202,17 +202,8 @@ class _GameCard extends StatelessWidget {
       return ListTile(
         dense: true,
         leading: SchoolAvatar(s, size: 36, eliminated: lost),
-        title: Row(
-          children: [
-            SizedBox(
-              width: 22,
-              child: Text('${seedOf(s)}', style: style.plain(color: style.greyText, size: 12)),
-            ),
-            Expanded(
-              child: Text(s.school, overflow: TextOverflow.ellipsis, style: nameStyle),
-            ),
-          ],
-        ),
+        // "(1) Radnor"
+        title: Text('(${seedOf(s)}) ${s.school}', overflow: TextOverflow.ellipsis, style: nameStyle),
         trailing: Text(
           points != null ? '$points' : s.record,
           style: won ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17),

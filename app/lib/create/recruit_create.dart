@@ -65,8 +65,9 @@ class RecruitFactory {
   /// createRecruitingClass: three recruits per school (liteMode ? 128 : 256 schools x 3). Quality:
   /// 4% rand(10)+rand(10)+75, 16% rand(10)+rand(10)+60, 80% rand(25)+rand(25)+15. Sorted by
   /// composite, then ranked (createRecruitingRankings).
-  List<Recruit> createRecruitingClass({required bool liteMode, required int firstId}) {
-    final count = (liteMode ? 128 : 256) * 3;
+  /// [schools]: a custom universe's school count (three recruits each); null for the built-in sizes.
+  List<Recruit> createRecruitingClass({required bool liteMode, required int firstId, int? schools}) {
+    final count = (schools ?? (liteMode ? 128 : 256)) * 3;
     final out = <Recruit>[];
     for (var i = 0; i < count; i++) {
       final int quality;

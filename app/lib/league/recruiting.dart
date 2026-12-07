@@ -76,7 +76,13 @@ extension Recruiting on League {
   void ensureRecruitingClass() {
     if (recruits.isNotEmpty) return;
     final firstId = _nextPlayerId() + 100000;
-    recruits.addAll(RecruitFactory(data, rng).createRecruitingClass(liteMode: options.liteMode, firstId: firstId));
+    recruits.addAll(
+      RecruitFactory(data, rng).createRecruitingClass(
+        liteMode: options.liteMode,
+        firstId: firstId,
+        schools: data.isCustom ? schools.length : null,
+      ),
+    );
   }
 
   int _nextPlayerId() => [for (final s in schools) ...rosters[s.id]!].fold<int>(0, (a, p) => math.max(a, p.id)) + 1;
@@ -138,7 +144,7 @@ extension Recruiting on League {
         mins * 3.0 +
         RecruitFactory.recruitComposite(r) * 5.0 +
         location * 2.0 +
-        ((n - r.natrank) / n - (256 - s.nationalRanking) / 256.0) * 2.0;
+        ((n - r.natrank) / n - (rankScale - s.nationalRanking) / rankScale) * 2.0;
     v = (v + need / 100 * 5.0) * (2 / 3);
     return v / (1.0 + recruitsAtPosition / 100);
   }
@@ -160,8 +166,8 @@ extension Recruiting on League {
   double recruitInterestInSchool(Recruit r, School s, {double recruitsAtPosition = 0}) {
     final c = coachBySchool[s.id]!;
     var history = 0.0;
-    for (final h in schoolHistory) {
-      if (h.school != s.id || userSeason - h.season >= 5) continue;
+    for (final h in historyOf(s.id)) {
+      if (userSeason - h.season >= 5) continue;
       final g = h.wins + h.losses;
       history += (5 - (userSeason - h.season)) * (g > 0 ? (h.wins / g * 1000).round() / 1000 : 0);
     }
@@ -176,7 +182,7 @@ extension Recruiting on League {
     final location = s.homeState == state ? 1.0 : (s.pipelineStates.contains(state) ? 0.75 : 0.0);
     final distance = math.max((10000000.0 - stateDistance(s.homeState, state)) / 10000000.0, 0.0);
     final n = _classSize;
-    final rank = (256 - s.nationalRanking) / 256.0 - (n - r.natrank) / n;
+    final rank = (rankScale - s.nationalRanking) / rankScale - (n - r.natrank) / n;
     final v =
         (history * 2.0 + mins * 4.0 + program * 3.0 + rec + style * 0.5 + location * 0.5 + distance * 4 + rank * 2.0) *
         (2 / 3);

@@ -2,6 +2,9 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/carousel.dart';
+import 'package:campus_dynasty/league/offseason.dart';
+import 'package:campus_dynasty/league/recruiting.dart';
 import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/league/save_store.dart';
@@ -130,5 +133,37 @@ void main() {
     // ignore: avoid_print
     print('full regular season save: ${(size / 1024).round()} KB');
     expect(size, lessThan(3 * 1024 * 1024));
+  });
+
+  test('the cached, spliced save is exactly leagueToSave, through a season change', () {
+    final l = played(10);
+    void same() {
+      final parts = leagueSaveParts(l);
+      final spliced = jsonDecode(spliceSave(jsonEncode(parts.rest), parts.games, parts.formerPlayers));
+      expect(spliced, jsonDecode(jsonEncode(leagueToSave(l))));
+    }
+
+    same();
+    for (var i = 0; i < 25; i++) {
+      l.simWeek(); // the earlier games now come from the cache
+    }
+    same();
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers();
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+    }
+    l
+      ..coachRecruitingUpdate()
+      ..newSeason();
+    same(); // last season's games are now archived (other schools' player lines dropped)
+    l.simWeek();
+    same();
   });
 }

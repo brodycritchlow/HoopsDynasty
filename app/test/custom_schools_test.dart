@@ -2,7 +2,10 @@ import 'dart:io';
 
 import 'package:campus_dynasty/data/custom_schools.dart';
 import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/offseason.dart';
+import 'package:campus_dynasty/league/recruiting.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -114,6 +117,26 @@ void main() {
     expect(l.nationalChampion, isNotNull);
     for (final c in l.conferences) {
       expect(l.conferenceChampion(c.name), isNotNull, reason: c.name);
+    }
+    expect(l.rankScale, rows.length);
+    // the offseason on the big universe: class of 3 per school, carousel, draft, recruiting, new season
+    expect(l.recruits.length, rows.length * 3);
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers();
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+    }
+    l
+      ..coachRecruitingUpdate()
+      ..newSeason();
+    expect(l.userSeason, 2);
+    expect(l.recruits.length, rows.length * 3);
+    for (final s in l.schools) {
+      expect(l.coaches.where((c) => c.schoolid == s.id), hasLength(1), reason: s.school);
+      expect(l.rosters[s.id]!.where((p) => p.onScholarship == 1).length, lessThanOrEqualTo(13), reason: s.school);
     }
   });
 }

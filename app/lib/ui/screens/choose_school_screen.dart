@@ -25,7 +25,8 @@ class _ChooseSchoolScreenState extends State<ChooseSchoolScreen> {
 
   List<Map<String, dynamic>> get _rows {
     final rows = (widget.data ?? context.app.data!).schoolsList;
-    return widget.options.liteMode ? rows.where((r) => (r['id'] as int) < 128).toList() : rows;
+    final custom = widget.data?.isCustom ?? false;
+    return widget.options.liteMode && !custom ? rows.where((r) => (r['id'] as int) < 128).toList() : rows;
   }
 
   int _prestige(Map<String, dynamic> r) => int.parse(r['prestige'] as String);

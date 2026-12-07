@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import '../data/game_data.dart';
 import 'legacy.dart';
 import 'awards.dart';
@@ -20,15 +22,7 @@ const saveFormatVersion = 1;
 /// as lists in [boxKeys] order. Play-by-play is kept only for the user's own games, which can be
 /// replayed from the schedule. Older seasons are trimmed to scores and team totals for other schools'
 /// games, which keeps each extra season small. The original archived box scores only.
-Map<String, dynamic> leagueToSave(League l) {
-  // minutes are fractional; two decimals is plenty and keeps saves ~3x smaller
-  num compact(num v) {
-    if (v is int) return v;
-    final r = (v * 100).round();
-    return r % 100 == 0 ? r ~/ 100 : r / 100;
-  }
-
-  List<num> box(Map<String, num> b) => [for (final k in boxKeys) compact(b[k] ?? 0)];
+Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
   final gameIndex = <PlayedGame, int>{};
   for (var i = 0; i < l.games.length; i++) {
     gameIndex[l.games[i]] = i;
@@ -50,18 +44,11 @@ Map<String, dynamic> leagueToSave(League l) {
       for (final s in l.schools) ...[for (final p in l.rosters[s.id]!) p.toJson()],
     ],
     // only the former players an archived game still lists
-    'formerPlayers': () {
-      final referenced = {
-        for (final g in l.games) ...[
-          for (final p in g.result.homeRoster) p.id,
-          for (final p in g.result.awayRoster) p.id,
-        ],
-      };
-      return [
+    if (archived)
+      'formerPlayers': [
         for (final p in l.formerPlayers.values)
-          if (referenced.contains(p.id)) p.toJson(),
-      ];
-    }(),
+          if (_referencedPlayers(l).contains(p.id)) p.toJson(),
+      ],
     'coaches': [for (final c in l.coaches) c.toJson()],
     'conferenceTournament': {
       for (final e in l.conferenceTournament.entries)
@@ -107,33 +94,7 @@ Map<String, dynamic> leagueToSave(League l) {
           for (final m in w) [m.home.id, m.away.id],
         ],
     ],
-    'games': [
-      for (final g in l.games)
-        {
-          'season': g.season,
-          'week': g.week,
-          'home': g.home.id,
-          'away': g.away.id,
-          'hs': g.result.homeScore,
-          'as': g.result.awayScore,
-          'ot': g.result.overtimes,
-          'hb': box(g.result.homeBox),
-          'ab': box(g.result.awayBox),
-          'hr': [for (final p in g.result.homeRoster) p.id],
-          'ar': [for (final p in g.result.awayRoster) p.id],
-          // players who didn't play have an all-zero line: not stored, rebuilt on load. Past seasons keep
-          // player lines only for the user's games; other old games keep the score and team totals.
-          'pb': {
-            if (g.season == l.userSeason || g.involves(l.userSchoolId))
-              for (final e in g.result.playerBox.entries)
-                if (e.value.values.any((v) => v != 0)) '${e.key}': box(e.value),
-          },
-          if (g.involves(l.userSchoolId))
-            'feed': [
-              for (final f in g.result.feed) [f.half, f.time, f.homeScore, f.awayScore, f.school, f.event],
-            ],
-        },
-    ],
+    if (archived) 'games': [for (final g in l.games) _gameToJson(l, g)],
     'news': [
       for (final n in l.news)
         {
@@ -263,7 +224,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     ]);
   }
 
-  Map<String, num> box(List b) => {for (var i = 0; i < boxKeys.length; i++) boxKeys[i]: b[i] as num};
+  Map<String, num> unbox(List b) => {for (var i = 0; i < boxKeys.length; i++) boxKeys[i]: b[i] as num};
   for (final g in j['games'] as List) {
     final m = g as Map<String, dynamic>;
     final feed = [
@@ -280,13 +241,13 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
       away: l.schoolById[m['away'] as int]!,
       homeScore: m['hs'] as int,
       awayScore: m['as'] as int,
-      homeBox: box(m['hb'] as List),
-      awayBox: box(m['ab'] as List),
+      homeBox: unbox(m['hb'] as List),
+      awayBox: unbox(m['ab'] as List),
       homeRoster: roster('hr'),
       awayRoster: roster('ar'),
       playerBox: {
         for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: {for (final k in boxKeys) k: 0},
-        for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): box(e.value as List),
+        for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): unbox(e.value as List),
       },
       feed: feed,
       overtimes: m['ot'] as int,
@@ -319,3 +280,96 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   }
   return l;
 }
+
+// minutes are fractional; two decimals is plenty and keeps saves ~3x smaller
+num _compact(num v) {
+  if (v is int) return v;
+  final r = (v * 100).round();
+  return r % 100 == 0 ? r ~/ 100 : r / 100;
+}
+
+List<num> _box(Map<String, num> b) => [for (final k in boxKeys) _compact(b[k] ?? 0)];
+
+Map<String, dynamic> _gameToJson(League l, PlayedGame g) => {
+  'season': g.season,
+  'week': g.week,
+  'home': g.home.id,
+  'away': g.away.id,
+  'hs': g.result.homeScore,
+  'as': g.result.awayScore,
+  'ot': g.result.overtimes,
+  'hb': _box(g.result.homeBox),
+  'ab': _box(g.result.awayBox),
+  'hr': [for (final p in g.result.homeRoster) p.id],
+  'ar': [for (final p in g.result.awayRoster) p.id],
+  // players who didn't play have an all-zero line: not stored, rebuilt on load. Past seasons keep
+  // player lines only for the user's games; other old games keep the score and team totals.
+  'pb': {
+    if (g.season == l.userSeason || g.involves(l.userSchoolId))
+      for (final e in g.result.playerBox.entries)
+        if (e.value.values.any((v) => v != 0)) '${e.key}': _box(e.value),
+  },
+  if (g.involves(l.userSchoolId))
+    'feed': [
+      for (final f in g.result.feed) [f.half, f.time, f.homeScore, f.awayScore, f.school, f.event],
+    ],
+};
+
+/// Ids of every player an archived game lists, extended as games are added.
+final _referenced = Expando<({int length, Set<int> ids})>();
+Set<int> _referencedPlayers(League l) {
+  var c = _referenced[l];
+  if (c == null || c.length > l.games.length) c = (length: 0, ids: <int>{});
+  for (var i = c.length; i < l.games.length; i++) {
+    final r = l.games[i].result;
+    for (final p in r.homeRoster) {
+      c.ids.add(p.id);
+    }
+    for (final p in r.awayRoster) {
+      c.ids.add(p.id);
+    }
+  }
+  _referenced[l] = (length: l.games.length, ids: c.ids);
+  return c.ids;
+}
+
+// A played game's JSON depends only on the game, whether its season is over, and the user's school
+// (which old games keep player lines), so each is encoded once and reused by every later save.
+final _gameText = Expando<({int userSchool, bool past, String text})>();
+// Former players never change once they leave.
+final _playerText = Expando<String>();
+
+/// The save split for [SaveStore]: everything but the archived games and former players as a map,
+/// plus those two as encoded JSON arrays built from per-item caches, so a weekly autosave no longer
+/// rebuilds and re-encodes every box score of every past season. [spliceSave] joins them into the
+/// same JSON [leagueToSave] gives.
+({Map<String, dynamic> rest, String games, String formerPlayers}) leagueSaveParts(League l) {
+  final games = StringBuffer('[');
+  for (var i = 0; i < l.games.length; i++) {
+    final g = l.games[i];
+    final past = g.season != l.userSeason;
+    var hit = _gameText[g];
+    if (hit == null || hit.userSchool != l.userSchoolId || hit.past != past) {
+      hit = (userSchool: l.userSchoolId, past: past, text: jsonEncode(_gameToJson(l, g)));
+      _gameText[g] = hit;
+    }
+    if (i > 0) games.write(',');
+    games.write(hit.text);
+  }
+  games.write(']');
+  final referenced = _referencedPlayers(l);
+  final former = StringBuffer('[');
+  var first = true;
+  for (final p in l.formerPlayers.values) {
+    if (!referenced.contains(p.id)) continue;
+    if (!first) former.write(',');
+    first = false;
+    former.write(_playerText[p] ??= jsonEncode(p.toJson()));
+  }
+  former.write(']');
+  return (rest: leagueToSave(l, archived: false), games: games.toString(), formerPlayers: former.toString());
+}
+
+/// Joins [leagueSaveParts] (encoded [rest] plus the two arrays) into one JSON document.
+String spliceSave(String rest, String games, String formerPlayers) =>
+    '${rest.substring(0, rest.length - 1)},"games":$games,"formerPlayers":$formerPlayers}';

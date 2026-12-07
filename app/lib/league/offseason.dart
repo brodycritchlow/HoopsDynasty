@@ -173,8 +173,8 @@ extension Offseason on League {
 
   /// This season's history row for [s] (after [offseasonRecords]).
   SchoolSeason? seasonRecord(School s, [int? season]) {
-    for (final h in schoolHistory.reversed) {
-      if (h.school == s.id && h.season == (season ?? userSeason)) return h;
+    for (final h in historyOf(s.id).reversed) {
+      if (h.season == (season ?? userSeason)) return h;
     }
     return null;
   }

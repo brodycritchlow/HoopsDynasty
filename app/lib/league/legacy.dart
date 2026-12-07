@@ -106,13 +106,20 @@ extension Legacy on League {
   };
 
   /// getPlayersCareerRecord: wins and losses in games the player played.
+  /// Kept as a running tally over [games] (which is only appended to), so each call only reads the
+  /// games added since the last one.
   Map<int, (int, int)> playersCareerRecord() {
-    final out = <int, (int, int)>{};
-    for (final g in games) {
-      final r = g.result;
+    final out = careerRecordTally;
+    if (games.length < careerRecordLength) {
+      out.clear();
+      careerRecordLength = 0;
+    }
+    for (; careerRecordLength < games.length; careerRecordLength++) {
+      final r = games[careerRecordLength].result;
+      final homeIds = {for (final p in r.homeRoster) p.id};
       for (final e in r.playerBox.entries) {
         if ((e.value['minutes'] ?? 0) <= 0) continue;
-        final home = r.homeRoster.any((p) => p.id == e.key);
+        final home = homeIds.contains(e.key);
         final won = (home ? r.homeScore > r.awayScore : r.awayScore > r.homeScore);
         final (w, l) = out[e.key] ?? (0, 0);
         out[e.key] = won ? (w + 1, l) : (w, l + 1);
@@ -202,8 +209,8 @@ extension Legacy on League {
   /// hallOfFameMap's coachID: the most frequent coach of the school since [firstSeason].
   int? _modeCoach(int school, int firstSeason) {
     final counts = <int, int>{};
-    for (final h in schoolHistory) {
-      if (h.school == school && h.season >= firstSeason) counts[h.coach] = (counts[h.coach] ?? 0) + 1;
+    for (final h in historyOf(school)) {
+      if (h.season >= firstSeason) counts[h.coach] = (counts[h.coach] ?? 0) + 1;
     }
     if (counts.isEmpty) return coachBySchool[school]?.id;
     return (counts.entries.toList()..sort((a, b) => b.value.compareTo(a.value))).first.key;
@@ -225,7 +232,7 @@ extension Legacy on League {
       if (old == null || value > old.value) map[key] = SchoolRecord(value, season, names[player] ?? '', player);
     }
 
-    for (final g in games.where((g) => g.season == season)) {
+    for (final g in (season == userSeason ? thisSeasonGames : games).where((g) => g.season == season)) {
       final r = g.result;
       for (final (roster, school) in [(r.homeRoster, r.home.id), (r.awayRoster, r.away.id)]) {
         for (final p in roster) {

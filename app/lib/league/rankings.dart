@@ -29,8 +29,7 @@ class SeasonIndex {
     for (final s in l.schools) {
       bySchool[s.id] = [];
     }
-    for (final g in l.games) {
-      if (g.season != l.userSeason) continue;
+    for (final g in l.thisSeasonGames) {
       final r = g.result;
       bySchool[r.home.id]?.add(SchoolGame(r.away, r.homeWon, g.week));
       bySchool[r.away.id]?.add(SchoolGame(r.home, !r.homeWon, g.week));
@@ -94,16 +93,16 @@ extension Rankings on League {
   double wol(School s, SeasonIndex idx) => _recordOf(s, idx, wins: false);
 
   /// per: + (256 - opponent rank) / (games + 60) per win, - opponent rank / (games + 60) per loss,
-  /// all / 256, rounded to 3 places.
+  /// all / 256 (rankScale), rounded to 3 places.
   double per(School s, SeasonIndex idx) {
     final played = idx.of(s);
     if (played.isEmpty || userWeek >= coachProgressWeek) return 0;
     var d = 0.0;
     for (final g in played) {
       final n = played.length + 60;
-      d += g.win ? (256 - g.opponent.nationalRanking) / n : -(g.opponent.nationalRanking / n);
+      d += g.win ? (rankScale - g.opponent.nationalRanking) / n : -(g.opponent.nationalRanking / n);
     }
-    return roundTo(d / 256.0, 3);
+    return roundTo(d / rankScale, 3);
   }
 
   /// getSchoolRecent: the last five games, weighted (i + 1) / 3 so the latest counts most.
@@ -116,7 +115,7 @@ extension Rankings on League {
     for (var i = 0; i < n; i++) {
       final g = played[played.length + i - n];
       final rank = g.opponent.nationalRanking;
-      final v = g.win ? (512 - rank) / 256.0 : (256 + rank) / 256.0;
+      final v = g.win ? (2 * rankScale - rank) / rankScale : (rankScale + rank) / rankScale;
       d += (g.win ? 1 : -1) * v * ((i + 1) / 3.0);
     }
     return d;

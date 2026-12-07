@@ -23,9 +23,18 @@ const out = String.fromEnvironment('OUT', defaultValue: 'build/screenshots');
 Future<void> loadFonts() async {
   final manifest = {
     'Ciutadella': 'fonts/Ciutadella-Regular.otf',
-    '0': 'fonts/Cal.otf', '1': 'fonts/FSU.otf', '2': 'fonts/Georgia.ttf', '3': 'fonts/Illinois.otf',
-    '4': 'fonts/Kansas.otf', '5': 'fonts/Marquette.ttf', '6': 'fonts/Miami.otf', '7': 'fonts/MSU.otf',
-    '8': 'fonts/TCU.otf', '9': 'fonts/Uconn.otf', '10': 'fonts/Villanova.otf', '11': 'fonts/Washington.ttf',
+    '0': 'fonts/Cal.otf',
+    '1': 'fonts/FSU.otf',
+    '2': 'fonts/Georgia.ttf',
+    '3': 'fonts/Illinois.otf',
+    '4': 'fonts/Kansas.otf',
+    '5': 'fonts/Marquette.ttf',
+    '6': 'fonts/Miami.otf',
+    '7': 'fonts/MSU.otf',
+    '8': 'fonts/TCU.otf',
+    '9': 'fonts/Uconn.otf',
+    '10': 'fonts/Villanova.otf',
+    '11': 'fonts/Washington.ttf',
   };
   for (final e in manifest.entries) {
     final l = FontLoader(e.key)..addFont(Future.value(ByteData.sublistView(File(e.value).readAsBytesSync())));
@@ -75,13 +84,23 @@ void main() {
           ..mode = mode
           ..dark = dark
           ..data = data;
-        final league = League.create(data, userSchoolId: 1, seed: 5, coach: UserCoachSetup(firstname: 'Brody', lastname: 'Critchlow', appearance: '2_3_4_1'));
+        final league = League.create(
+          data,
+          userSchoolId: 1,
+          seed: 5,
+          coach: UserCoachSetup(firstname: 'Brody', lastname: 'Critchlow', appearance: '2_3_4_1'),
+        );
         for (var w = 0; w < 6; w++) {
           league.simWeek();
         }
         state.league = league;
         state.seenTutorials.addAll(['dashboard', 'newCoach', 'newGame', 'newSettings']);
-        await tester.pumpWidget(RepaintBoundary(key: _root, child: CampusDynastyApp(state: state)));
+        await tester.pumpWidget(
+          RepaintBoundary(
+            key: _root,
+            child: CampusDynastyApp(state: state),
+          ),
+        );
         for (var i = 0; i < 10; i++) {
           await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 50)));
           await tester.pump();
@@ -117,7 +136,11 @@ void main() {
         await shot(tester, '${tag}_3_boxscore_home');
         nav.pop();
         final star = league.rosters[me.id]!.reduce((a, b) => a.overall >= b.overall ? a : b);
-        nav.push(MaterialPageRoute(builder: (_) => PlayerScreen(player: star, school: me)));
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => PlayerScreen(player: star, school: me),
+          ),
+        );
         await shot(tester, '${tag}_4_player');
         nav.pop();
         await shot(tester, '${tag}_5_back');
@@ -129,8 +152,14 @@ void main() {
         }
         await shot(tester, '${tag}_6_newcoach');
         nav.pop();
-        nav.push(MaterialPageRoute(
-            builder: (_) => ChooseSchoolScreen(coach: UserCoachSetup(appearance: '1_1_0_0'), options: const GameOptions())));
+        nav.push(
+          MaterialPageRoute(
+            builder: (_) => ChooseSchoolScreen(
+              coach: UserCoachSetup(appearance: '1_1_0_0'),
+              options: const GameOptions(),
+            ),
+          ),
+        );
         await shot(tester, '${tag}_7_choose');
       });
     }

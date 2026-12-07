@@ -6,7 +6,7 @@ import '../../league/prediction.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
-import 'dashboard_tabs.dart' show openGame, openSchool, scoreLine;
+import 'dashboard_tabs.dart' show openGame, openSchool, scoreLine, tournamentSeed;
 import 'page_sections.dart' show emptyNote;
 
 void openPreview(BuildContext context, School home, School away, int week) => Navigator.of(context).push(
@@ -52,10 +52,15 @@ class GamePreviewScreen extends StatelessWidget {
         ),
       ),
     );
+    String seededName(School s) {
+      final seed = tournamentSeed(league, s, week);
+      return seed != null && seed > 0 ? '($seed) ${s.school}' : s.school;
+    }
+
     Widget teamRow(School s, String value, {double size = 30}) => ListTile(
       contentPadding: EdgeInsets.zero,
       leading: SchoolAvatar(s, size: 48),
-      title: Text(s.school, style: style.bold(size: 18)),
+      title: Text(seededName(s), style: style.bold(size: 18)),
       trailing: Text(value, style: style.bold(size: size)),
       onTap: () => openSchool(context, s),
     );

@@ -85,7 +85,7 @@ extension Awards on League {
         p.ssnb * 10 / g -
         p.ssnt * 3 / g +
         1.5 * p.overall;
-    return base * (1.0 + (program - 55) * 0.04 / (k * 10)) * ((256 - s.nationalRanking) / 256.0 / k + 0.9);
+    return base * (1.0 + (program - 55) * 0.04 / (k * 10)) * ((rankScale - s.nationalRanking) / rankScale / k + 0.9);
   }
 
   /// coachAwardRating(coach, {conference}).

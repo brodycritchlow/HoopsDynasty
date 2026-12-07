@@ -138,10 +138,11 @@ class SaveStore {
     }
     final id = l.saveId!;
     final meta = SaveMeta.of(l, id: id, created: l.dateCreated ?? DateTime.now());
-    // The map is built here (it reads the live league); encoding and compressing ~10 MB of JSON runs
-    // in a background isolate so the UI doesn't stutter.
-    final json = leagueToSave(l);
-    final bytes = await _encode(json);
+    // The map is built here (it reads the live league). Archived games and former players come
+    // pre-encoded from per-item caches, so this part stays the same size however long the dynasty runs;
+    // encoding, splicing and compressing run in a background isolate so the UI doesn't stutter.
+    final parts = leagueSaveParts(l);
+    final bytes = await _encode(parts.rest, parts.games, parts.formerPlayers);
     await _atomicWrite(_data(d, id), bytes);
     await _atomicWrite(_meta(d, id), utf8.encode(jsonEncode(meta.toJson())));
     return meta;
@@ -172,6 +173,7 @@ class SaveStore {
 }
 
 // Top-level so the isolate closures capture only their argument, not the league or the store.
-Future<List<int>> _encode(Map<String, dynamic> json) => Isolate.run(() => gzip.encode(utf8.encode(jsonEncode(json))));
+Future<List<int>> _encode(Map<String, dynamic> rest, String games, String formerPlayers) =>
+    Isolate.run(() => gzip.encode(utf8.encode(spliceSave(jsonEncode(rest), games, formerPlayers))));
 Future<Map<String, dynamic>> _decode(List<int> raw) =>
     Isolate.run(() => jsonDecode(utf8.decode(gzip.decode(raw))) as Map<String, dynamic>);

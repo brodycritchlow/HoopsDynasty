@@ -25,7 +25,7 @@ class GameOptionsScreen extends StatefulWidget {
 class _GameOptionsScreenState extends State<GameOptionsScreen> {
   bool _lite = false, _autoUpgrade = false, _unlimitedAge = false;
 
-  /// NewSettings "Custom": a downloaded universe (128 schools forces Lite Mode).
+  /// NewSettings "Custom": a picked or downloaded universe of any size (Lite Mode does not apply).
   GameData? _custom;
 
   Future<void> _customDialog() async {
@@ -113,12 +113,12 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
     ),
   );
 
-  /// Adopts a custom universe: 128 schools forces Lite Mode; then "Success".
+  /// Adopts a custom universe (Lite Mode off); then "Success".
   Future<void> _useUniverse(GameData data) async {
     final style = context.style;
     setState(() {
       _custom = data;
-      if (data.schoolsList.length == 128) _lite = true;
+      _lite = false; // a custom universe sets its own size
     });
     await showDialog<void>(
       context: context,
@@ -180,7 +180,7 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
         backgroundColor: style.frontColor,
         content: Text(
           'To create a custom schools TXT file, use this template (Save Template puts it in your Files). '
-          'For now, the file must contain exactly 128 or 256 schools and 8 or 16 conferences with 16 schools each. '
+          'The file can hold any number of schools (32 or more) in conferences of 4 to 20 schools each. '
           'Pick the edited file with "Custom", or host it as plain text and paste its link with the cloud button.',
           style: style.plain(color: style.textColor, size: 16),
         ),
@@ -262,9 +262,11 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
                 children: [
                   toggle(
                     'Lite Mode',
-                    'Number of schools in game will be reduced from 256 to 128.\n* Cannot be changed later *',
+                    _custom == null
+                        ? 'Number of schools in game will be reduced from 256 to 128.\n* Cannot be changed later *'
+                        : 'Not available with a custom universe.',
                     _lite,
-                    (v) => setState(() => _lite = _custom?.schoolsList.length == 128 ? true : v),
+                    (v) => setState(() => _lite = _custom != null ? false : v),
                   ),
                   toggle(
                     'Auto Upgrade',

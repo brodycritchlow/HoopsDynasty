@@ -24,6 +24,14 @@ TextStyle rankingStyle(Color? color) =>
     TextStyle(fontFamily: 'Ciutadella', fontSize: 11, fontWeight: FontWeight.w700, color: color ?? Colors.grey);
 
 /// scheduleSchool: "@ "/"vs " + ranking (top 25 only) + bold school name.
+/// A school's seed in that week's tournament game (conference seed in the conference tournament,
+/// national seed in the national tournament); null in the regular season.
+int? tournamentSeed(League league, School s, int week) {
+  if (week > conferenceChampionshipWeek) return s.seed;
+  if (week > regularSeasonFinaleWeek) return s.conferenceRanking;
+  return null;
+}
+
 class ScheduleSchoolTitle extends StatelessWidget {
   const ScheduleSchoolTitle({super.key, required this.opponent, required this.home, this.seed});
   final School opponent;
@@ -33,13 +41,15 @@ class ScheduleSchoolTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = context.style;
-    final rank = seed != null ? '[ $seed ]' : (opponent.nationalRanking <= 25 ? '${opponent.nationalRanking}' : '');
+    // tournament games read "(1) Radnor"; otherwise a top-25 ranking precedes the name
+    final rank = seed == null && opponent.nationalRanking <= 25 ? '${opponent.nationalRanking}' : '';
+    final name = seed != null && seed! > 0 ? '($seed) ${opponent.school}' : opponent.school;
     return Row(
       children: [
         SizedBox(width: 22, child: Text(home ? 'vs ' : '@ ', style: rankingStyle(style.greyText))),
         if (rank.isNotEmpty) ...[Text(rank, style: rankingStyle(style.greyText)), const SizedBox(width: 4)],
         Flexible(
-          child: Text(opponent.school, maxLines: 1, overflow: TextOverflow.ellipsis, style: style.bold(size: 17)),
+          child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: style.bold(size: 17)),
         ),
       ],
     );
@@ -307,7 +317,7 @@ class DashboardTab extends StatelessWidget {
       final opp = home ? g.away : g.home;
       last = ListTile(
         leading: resultBadge(g.wonBy(me.id)),
-        title: ScheduleSchoolTitle(opponent: opp, home: home),
+        title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, g.week)),
         subtitle: Text(weekName(g.week), style: style.plain(size: 15)),
         trailing: Text(scoreLine(g, me.id), style: style.plain(size: 16)),
         onTap: () => openGame(context, g),
@@ -322,7 +332,7 @@ class DashboardTab extends StatelessWidget {
       final opp = home ? m.away : m.home;
       next = ListTile(
         leading: SchoolAvatar(opp),
-        title: ScheduleSchoolTitle(opponent: opp, home: home),
+        title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, league.userWeek)),
         subtitle: Text(weekName(league.userWeek), style: style.plain(size: 15)),
         trailing: Text(opp.record, style: style.plain(size: 16)),
         onTap: () => showSchoolSheet(context, opp),

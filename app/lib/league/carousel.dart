@@ -70,8 +70,7 @@ class CarouselWeek {
 extension Carousel on League {
   /// This school's history rows during [c]'s tenure, oldest first.
   List<SchoolSeason> _tenure(Coach c) {
-    final rows = schoolHistory.where((h) => h.school == c.schoolid).toList()
-      ..sort((a, b) => a.season.compareTo(b.season));
+    final rows = historyOf(c.schoolid);
     final start = math.max(rows.length - c.schoolExperience - 1, 0);
     return rows.sublist(start);
   }
@@ -99,8 +98,7 @@ extension Carousel on League {
   /// coachStagnation: three+ years in, and every season had fewer wins than bind(years, 0, 20).
   bool coachStagnation(Coach c) {
     if (c.schoolid < 0 || c.schoolExperience < 3) return false;
-    final rows = schoolHistory.where((h) => h.school == c.schoolid).toList()
-      ..sort((a, b) => a.season.compareTo(b.season));
+    final rows = historyOf(c.schoolid);
     final tenure = rows.sublist(math.max(rows.length - c.schoolExperience, 0));
     return tenure.length > 1 && tenure.every((h) => h.wins < bind(c.schoolExperience, 0, 20));
   }
@@ -109,8 +107,7 @@ extension Carousel on League {
   /// bid, in a conference of prestige 50+.
   bool coachTournamentMiss(Coach c) {
     if (c.schoolid < 0 || c.schoolExperience < 5) return false;
-    final rows = schoolHistory.where((h) => h.school == c.schoolid && h.coach == c.id).toList()
-      ..sort((a, b) => b.season.compareTo(a.season));
+    final rows = historyOf(c.schoolid).reversed.where((h) => h.coach == c.id).toList();
     final last = rows.take(5).toList();
     return last.length > 1 && last.every((h) => h.round == 0) && conferencePrestige(schoolById[c.schoolid]!) >= 50;
   }
