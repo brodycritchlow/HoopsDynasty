@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/archive.dart';
 import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
 import 'package:campus_dynasty/ui/screens/box_score_screen.dart';
@@ -15,21 +16,19 @@ void main() {
     data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
   });
 
-  test('school archive index follows appended games and archive replacement', () {
+  test('a school\'s results follow appended games', () {
     final l = League.create(data, userSchoolId: 7, seed: 77);
     l.simWeek();
     final first = l.games.first;
-    expect(l.gamesOf(first.home.id), l.games.where((g) => g.involves(first.home.id)).toList());
+    List<(int, int, int)> keys(Iterable<({int season, int week, int home})> x) => [
+      for (final g in x) (g.season, g.week, g.home),
+    ];
+    List<(int, int, int)> expected() => [
+      for (final g in l.games.where((g) => g.involves(first.home.id))) (g.season, g.week, g.home.id),
+    ];
+    expect(keys(l.resultsOf(first.home.id).map((r) => (season: r.season, week: r.week, home: r.home))), expected());
     l.simWeek();
-    expect(l.gamesOf(first.home.id), l.games.where((g) => g.involves(first.home.id)).toList());
-    final replacement = l.games.last;
-    final count = l.games.length;
-    l.games
-      ..clear()
-      ..addAll(List.filled(count, replacement));
-    expect(l.gamesOf(replacement.home.id), hasLength(count));
-    l.games.clear();
-    expect(l.gamesOf(replacement.home.id), isEmpty);
+    expect(keys(l.resultsOf(first.home.id).map((r) => (season: r.season, week: r.week, home: r.home))), expected());
   });
 
   testWidgets('final box score opens without an archived play-by-play feed', (tester) async {

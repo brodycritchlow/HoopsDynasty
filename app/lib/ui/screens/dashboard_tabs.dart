@@ -4,6 +4,7 @@ import 'coach_page.dart';
 import 'game_preview_screen.dart';
 import 'conference_page.dart';
 import 'school_page.dart';
+import '../../league/archive.dart';
 import '../../league/league.dart';
 import '../../league/selection.dart';
 import '../../model/coach.dart';
@@ -94,6 +95,19 @@ String scoreLine(PlayedGame g, int schoolId) {
   final theirs = r.home.id == schoolId ? r.awayScore : r.homeScore;
   final ot = r.overtimes == 0 ? '' : (r.overtimes > 1 ? '${r.overtimes}OT  ' : 'OT  ');
   return '$ot$mine-$theirs';
+}
+
+/// A player by id; one who has left is read back from the season archive first.
+Future<void> openPlayerById(BuildContext context, int id) async {
+  final league = context.app.league!;
+  final messenger = ScaffoldMessenger.of(context);
+  final p = await league.loadPlayer(id);
+  if (!context.mounted) return;
+  if (p == null || league.schoolById[p.schoolid] == null) {
+    messenger.showSnackBar(const SnackBar(content: Text('This player is not available')));
+    return;
+  }
+  openPlayer(context, p);
 }
 
 void openPlayer(BuildContext context, Player p) {

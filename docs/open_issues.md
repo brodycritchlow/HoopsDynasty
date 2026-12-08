@@ -246,3 +246,20 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   conference arch rival and national rival over his tenure moves his fire rating 25 a net game (±250),
   and 3+ years in, winning 25% or less of 6+ rivalry games puts him on the hot seat unless the season
   had 25+ wins (the user gets a news line). Firing itself still needs the original's bad season.
+
+- **[Differs] Season archive (not in the original, which kept one SQLite database)**: when a season ends
+  (newSeason) its games, its news and the players who left after it go to their own file,
+  `saves/<id>.archive/season-<n>.json.gz`, written once by the next save, plus `results-<n>.bin` (every
+  game's schools, week and score, 12 bytes a game) that stays loaded for head-to-head, rivalry and
+  previous-meeting records. Award winners who left keep a small card (name, look, school) for the award
+  lists; their full player and history are read back when opened, as is any archived box score. The main
+  save then holds one season of games, so save, load and memory stay flat however long the dynasty runs
+  (a 27-season save: 29 MB -> 4 MB, save 3.3 s -> 0.5 s, load 2.5 s -> 0.4 s). Format 1 saves are
+  converted on load; the first save keeps the old file as `<id>.v1-backup.save.gz`. Archived box scores of
+  other schools' games keep the score and team totals only (as format 1 did), now without rosters. The
+  players' career win-loss tally is saved as counted (format 1 rebuilt it on every load from box scores
+  that no longer had other schools' old player lines).
+- **[Differs] Player ids are never reused**: the next id was the highest on a roster + 1, so a signed
+  recruit or walk-on could take the id of a player who had just left (two duplicates on rosters in the
+  first season), mixing their history, career record and box scores. The league now keeps the last id
+  handed out. Collisions already in an older save stay.

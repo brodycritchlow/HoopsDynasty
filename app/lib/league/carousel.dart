@@ -6,6 +6,7 @@ import '../model/coach.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'history.dart';
+import 'archive.dart';
 import 'league.dart';
 import 'offseason.dart';
 import 'rankings.dart';
@@ -125,10 +126,8 @@ extension Carousel on League {
       userSeason,
     };
     var w = 0, l = 0;
-    for (final g in gamesOf(s.id)) {
-      if (!seasons.contains(g.season)) continue;
-      final opp = g.home.id == s.id ? g.away.id : g.home.id;
-      if (!rivals.contains(opp)) continue;
+    for (final g in resultsOf(s.id, seasons: seasons)) {
+      if (!rivals.contains(g.opponentOf(s.id))) continue;
       g.wonBy(s.id) ? w++ : l++;
     }
     return (wins: w, losses: l);

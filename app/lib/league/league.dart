@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'archive.dart';
 import 'legacy.dart';
 import 'awards.dart';
 import '../create/league_create.dart';
@@ -252,8 +253,51 @@ class League {
   /// The coaching carousel while it is open (week 43).
   CarouselWeek? carousel;
 
-  /// Players who have left (graduated, drafted) but still appear in archived box scores.
+  /// Players who have left (graduated, drafted) this offseason; sealing the season archives them.
   final Map<int, Player> formerPlayers = {};
+
+  /// Sealed seasons (league/archive.dart): each one's results, kept in memory; the seasons the next save
+  /// still has to write; the archived award winners; how to read an archived season back; and the last
+  /// few seasons read back.
+  final Map<int, SeasonResults> archivedResults = {};
+  final List<SeasonArchive> pendingArchives = [];
+  final Map<int, PlayerRef> playerRefs = {};
+  Future<Map<String, dynamic>?> Function(int season)? archiveReader;
+  final Map<int, ArchivedSeason> archiveCache = {};
+
+  /// Sealed seasons a loaded save lists, whose results files SaveStore reads into [archivedResults].
+  final List<int> archivedSeasonsToRead = [];
+
+  /// The highest player id handed out; ids are never reused. (The next id used to be the highest on a
+  /// roster + 1, so a newcomer could take the id of a player who had just left, mixing their history,
+  /// career record and box scores.)
+  int lastPlayerId = 0;
+
+  void _syncPlayerIds() {
+    for (final r in rosters.values) {
+      for (final p in r) {
+        if (p.id > lastPlayerId) lastPlayerId = p.id;
+      }
+    }
+    for (final id in [...formerPlayers.keys, ...portalPlayers.keys]) {
+      if (id > lastPlayerId) lastPlayerId = id;
+    }
+  }
+
+  /// A new player's id.
+  int newPlayerId() {
+    _syncPlayerIds();
+    return ++lastPlayerId;
+  }
+
+  /// The id the next player would get (the recruiting class numbers its recruits from it).
+  int peekPlayerId() {
+    _syncPlayerIds();
+    return lastPlayerId + 1;
+  }
+
+  /// Loaded from a save made before the archive: the first save keeps a copy of the old file.
+  bool migratedSave = false;
 
   /// The offseason (week 41 on): the season is over.
   bool get inOffseason => userWeek > nationalChampionshipWeek;
@@ -304,6 +348,7 @@ class League {
     for (final p in all) {
       l.rosters[p.schoolid]!.add(p);
     }
+    l.lastPlayerId = nextId - 1;
     l.schedule = ScheduleFactory(l.rng).create(l.schools, liteMode: options.liteMode);
     l.recordBuyGames();
     l.coaches = [];
@@ -375,36 +420,18 @@ class League {
     return null;
   }
 
-  // [games] keeps every season (box scores and all) and is only ever appended to, in season order,
-  // so this season's games are its tail. Lookups go through a per-school index of that tail instead of
+  // [games] holds the seasons not yet sealed into the archive and is appended to in season order, so
+  // this season's games are its tail. Lookups go through a per-school index of that tail instead of
   // scanning every game ever played, which made each season slower than the last.
   final Map<int, List<PlayedGame>> _seasonBySchool = {};
   int _indexedSeason = -1, _indexedLength = 0;
 
-  final Map<int, List<PlayedGame>> _archiveBySchool = {};
-  int _archiveIndexed = 0;
-  PlayedGame? _archiveFirst, _archiveLast;
-
-  /// All games for a school, indexed once as the archive grows. Career calculations must not
-  /// repeatedly scan every school's games in a long-running dynasty.
-  List<PlayedGame> gamesOf(int schoolId) {
-    if (_archiveIndexed > 0 &&
-        (games.length < _archiveIndexed ||
-            !identical(games.first, _archiveFirst) ||
-            !identical(games[_archiveIndexed - 1], _archiveLast))) {
-      _archiveBySchool.clear();
-      _archiveIndexed = 0;
-    }
-    for (; _archiveIndexed < games.length; _archiveIndexed++) {
-      final g = games[_archiveIndexed];
-      _archiveBySchool.putIfAbsent(g.home.id, () => []).add(g);
-      _archiveBySchool.putIfAbsent(g.away.id, () => []).add(g);
-    }
-    if (games.isNotEmpty) {
-      _archiveFirst = games.first;
-      _archiveLast = games.last;
-    }
-    return _archiveBySchool[schoolId] ?? const [];
+  /// After games leave [games] (sealed into the archive): rebuild the season index from scratch.
+  void resetGameIndexes() {
+    _seasonBySchool.clear();
+    _indexedSeason = -1;
+    _indexedLength = 0;
+    _compactedFeeds = 0;
   }
 
   /// Index of the first game of this season in [games].

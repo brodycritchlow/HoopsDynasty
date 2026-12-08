@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import '../util/app_log.dart';
 
 import '../data/game_data.dart';
+import 'archive.dart';
 import 'league.dart';
 import 'save_codec.dart';
 
@@ -125,6 +126,20 @@ class SaveStore {
   File _meta(Directory d, int id) => File('${d.path}/$id.meta.json');
   File _data(Directory d, int id) => File('${d.path}/$id.save.gz');
 
+  /// A format 1 save, kept the first time it is rewritten in the archive format.
+  File _backup(Directory d, int id) => File('${d.path}/$id.v1-backup.save.gz');
+
+  /// The season archive (league/archive.dart): `season-<n>.json.gz` and `results-<n>.bin`, written once.
+  Directory _archive(Directory d, int id) => Directory('${d.path}/$id.archive');
+  File _seasonFile(Directory d, int id, int season) => File('${_archive(d, id).path}/season-$season.json.gz');
+  File _resultsFile(Directory d, int id, int season) => File('${_archive(d, id).path}/results-$season.bin');
+
+  Future<Map<String, dynamic>?> Function(int) _reader(Directory d, int id) => (season) async {
+    final f = _seasonFile(d, id, season);
+    if (!f.existsSync()) return null;
+    return _decode(await f.readAsBytes());
+  };
+
   /// Saves, most recently played first.
   Future<List<SaveMeta>> list() async {
     final d = await _dir();
@@ -157,9 +172,29 @@ class SaveStore {
     // pre-encoded from per-item caches, so this part stays the same size however long the dynasty runs;
     // encoding, splicing and compressing run in a background isolate so the UI doesn't stutter.
     final sw = Stopwatch()..start();
+    // the parts and the seasons to archive are taken together, so the save never lists a sealed season
+    // whose file was not written first
     final parts = leagueSaveParts(l);
+    final pending = List.of(l.pendingArchives);
+    if (pending.isNotEmpty) {
+      final dir = _archive(d, id);
+      if (!dir.existsSync()) await dir.create(recursive: true);
+      final files = await _encodeArchives([for (final a in pending) a.json]);
+      for (var i = 0; i < pending.length; i++) {
+        await _atomicWrite(_seasonFile(d, id, pending[i].season), files[i]);
+        await _atomicWrite(_resultsFile(d, id, pending[i].season), pending[i].results.toBytes());
+      }
+      appLog.step('Archived seasons ${[for (final a in pending) a.season].join(', ')} of slot $id');
+    }
+    if (l.migratedSave) {
+      final old = _data(d, id), backup = _backup(d, id);
+      if (old.existsSync() && !backup.existsSync()) await old.copy(backup.path);
+    }
     final bytes = await _encode(parts.rest, parts.games, parts.formerPlayers);
     await _atomicWrite(_data(d, id), bytes);
+    l.pendingArchives.removeWhere(pending.contains);
+    l.migratedSave = false;
+    l.archiveReader = _reader(d, id);
     appLog.step(
       'Saved slot $id: ${(bytes.length / 1024 / 1024).toStringAsFixed(1)} MB compressed '
       '(${((parts.games.length + parts.formerPlayers.length) / 1024 / 1024).toStringAsFixed(0)} MB of games) '
@@ -174,16 +209,25 @@ class SaveStore {
     final raw = await _data(d, id).readAsBytes();
     final json = await _decode(raw);
     final meta = SaveMeta.fromJson(jsonDecode(await _meta(d, id).readAsString()) as Map<String, dynamic>);
-    return leagueFromSave(data, json)
+    final l = leagueFromSave(data, json)
       ..saveId = id
-      ..dateCreated = meta.dateCreated;
+      ..dateCreated = meta.dateCreated
+      ..archiveReader = _reader(d, id);
+    for (final season in l.archivedSeasonsToRead) {
+      final f = _resultsFile(d, id, season);
+      if (f.existsSync()) l.archivedResults[season] = SeasonResults.fromBytes(season, await f.readAsBytes());
+    }
+    l.archivedSeasonsToRead.clear();
+    return l;
   }
 
   Future<void> delete(int id) async {
     final d = await _dir();
-    for (final f in [_meta(d, id), _data(d, id)]) {
+    for (final f in [_meta(d, id), _data(d, id), _backup(d, id)]) {
       if (f.existsSync()) await f.delete();
     }
+    final archive = _archive(d, id);
+    if (archive.existsSync()) await archive.delete(recursive: true);
   }
 
   Future<void> _atomicWrite(File f, List<int> bytes) async {
@@ -218,6 +262,9 @@ Future<List<int>> _encode(Map<String, dynamic> rest, String games, String former
   sink.close();
   return bytes.takeBytes();
 });
+Future<List<List<int>>> _encodeArchives(List<Map<String, dynamic>> seasons) =>
+    Isolate.run(() => [for (final s in seasons) gzip.encode(utf8.encode(jsonEncode(s)))]);
+
 Future<Map<String, dynamic>> _decode(List<int> raw) => Isolate.run(
   () async =>
       await Stream.value(raw).transform(gzip.decoder).transform(utf8.decoder).transform(json.decoder).single

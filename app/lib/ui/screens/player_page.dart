@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import 'edit_screens.dart';
+import '../../league/archive.dart';
 import '../../league/awards.dart';
 import '../../model/player.dart';
 import '../../model/school.dart';
@@ -380,8 +381,7 @@ class _History extends StatelessWidget {
   Widget build(BuildContext context) {
     final style = context.style;
     final league = context.app.league!;
-    final rows = league.playerHistory.where((h) => h.player == p.id).toList()
-      ..sort((a, b) => b.season.compareTo(a.season));
+    final rows = league.historyRows(p.id)..sort((a, b) => b.season.compareTo(a.season));
     if (rows.isEmpty) return emptyNote(context, 'No History Recorded');
     return ListView(
       children: [

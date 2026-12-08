@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../league/archive.dart';
 import '../../league/awards.dart';
 import '../../league/history.dart';
 import '../../league/league.dart';
@@ -306,8 +307,9 @@ void showHallOfFamer(BuildContext context, HallOfFamer h) {
 (int, int) userRecordVersus(League league, int schoolId, {int? coachId}) {
   var w = 0, l = 0;
   final me = league.userSchoolId;
-  for (final g in league.games) {
-    if (!(g.involves(me) && g.involves(schoolId)) || me == schoolId) continue;
+  if (me == schoolId) return (0, 0);
+  for (final g in league.resultsOf(schoolId)) {
+    if (!g.involves(me)) continue;
     if (coachId != null && coachOf(league, schoolId, g.season) != coachId) continue;
     g.wonBy(me) ? w++ : l++;
   }
@@ -327,9 +329,8 @@ void showHallOfFamer(BuildContext context, HallOfFamer h) {
   };
   final me = l.userSchoolId, myCoach = l.userCoach.id;
   var pw = 0, pl = 0, cw = 0, cl = 0, uw = 0, ul = 0;
-  for (final g in l.games) {
-    if (!g.involves(schoolId)) continue;
-    final them = schoolId, us = g.home.id == them ? g.away.id : g.home.id;
+  for (final g in l.resultsOf(schoolId)) {
+    final them = schoolId, us = g.opponentOf(them);
     if (us == them) continue;
     if (vsCoach != null && coachAt[them * 10000 + g.season] != vsCoach) continue;
     final won = g.wonBy(us);

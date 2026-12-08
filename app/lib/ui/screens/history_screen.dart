@@ -1,11 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../league/league.dart';
+import '../../league/archive.dart';
 import '../../league/legacy.dart';
-import '../../model/player.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
-import 'dashboard_tabs.dart' show openPlayer, openSchool;
+import 'dashboard_tabs.dart' show openPlayerById, openSchool;
 import 'page_sections.dart';
 
 /// History (HistoryState): Champions, POTY, Hall of Fame (by position), GOAT List and Records.
@@ -106,7 +105,6 @@ class _Poty extends StatelessWidget {
     final national = league.seasonAwards.where((a) => a.conference == null).toList()
       ..sort((a, b) => b.season.compareTo(a.season));
     if (national.isEmpty) return _empty(context, 'No Players of the Year Named');
-    final players = _allPlayers(league);
     return ListView(
       children: [
         style.section(
@@ -114,7 +112,7 @@ class _Poty extends StatelessWidget {
             for (final a in national)
               Builder(
                 builder: (context) {
-                  final p = players[a.poy];
+                  final p = a.poy == null ? null : league.playerCard(a.poy!);
                   final hof = league.hallOfFame[a.poy];
                   final school = league.schoolById[p?.schoolid ?? hof?.schoolid ?? -1];
                   return ListTile(
@@ -124,7 +122,7 @@ class _Poty extends StatelessWidget {
                       '${p?.position ?? hof?.position ?? ''} · ${school?.school ?? ''}',
                       style: style.plain(size: 13),
                     ),
-                    onTap: p == null ? null : () => openPlayer(context, p),
+                    onTap: p == null ? null : () => openPlayerById(context, p.id),
                   );
                 },
               ),
@@ -134,12 +132,6 @@ class _Poty extends StatelessWidget {
     );
   }
 }
-
-Map<int, Player> _allPlayers(League league) => {
-  ...league.formerPlayers,
-  for (final r in league.rosters.values)
-    for (final p in r) p.id: p,
-};
 
 const _positions = ['All', 'PG', 'SG', 'SF', 'PF', 'C'];
 

@@ -10,6 +10,8 @@ import '../model/school.dart';
 import '../util/helpers.dart';
 import 'carousel.dart';
 import 'history.dart';
+import 'archive.dart';
+import 'selection.dart';
 import 'league.dart';
 import 'nil.dart';
 import 'transfers.dart';
@@ -580,8 +582,12 @@ extension Offseason on League {
   /// become the initial rankings); then the season starts at week 1.
   /// newSeasonUpdate(customSchedule): [custom] holds the user's 14 non-conference opponents.
   void newSeason({List<School>? custom, List<bool>? customHome}) {
+    // before the bracket is cleared: which of the finished season's games were the First Four
+    final firstFour = {
+      for (final g in thisSeasonGames)
+        if (isFirstFourGame(g)) g,
+    };
     final factory = LeagueFactory(data, rng);
-    var nextId = [for (final s in schools) ...rosters[s.id]!].fold<int>(0, (a, p) => math.max(a, p.id)) + 1;
     for (final s in schools) {
       final roster = rosters[s.id]!;
       final taken = roster.map((p) => int.tryParse(p.jersey) ?? 0).toList();
@@ -589,7 +595,7 @@ extension Offseason on League {
         while (roster.where((p) => p.positionid == pos).length < 2) {
           final jersey = factory.players.getJerseyNumber(pos, taken);
           taken.add(jersey);
-          final p = factory.players.createPlayerInit(s, pos, 1, jersey, nextId++, 2)..onScholarship = 0;
+          final p = factory.players.createPlayerInit(s, pos, 1, jersey, newPlayerId(), 2)..onScholarship = 0;
           roster.add(p);
         }
       }
@@ -637,6 +643,8 @@ extension Offseason on League {
     ensureRecruitingClass();
     userSeason++;
     userWeek = 1;
+    // the finished season leaves memory for the archive (written by the next save)
+    sealSeasonsThrough(userSeason - 1, firstFour: firstFour);
   }
 
   /// resetLineup: per position by overall, starter / backup minutes, then team ratings

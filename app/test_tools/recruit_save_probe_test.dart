@@ -2,7 +2,6 @@
 import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
-import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/recruiting.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/league/save_store.dart';
@@ -25,7 +24,7 @@ void main() {
     }
     for (var i = 0; i < 2; i++) {
       sw.reset();
-      final parts = leagueSaveParts(l);
+      leagueSaveParts(l);
       final p = sw.elapsedMilliseconds;
       await store.save(l);
       print('save ${sw.elapsedMilliseconds}ms (parts ${p}ms)');

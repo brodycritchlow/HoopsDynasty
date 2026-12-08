@@ -1,13 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../create/schedule_create.dart';
+import '../../league/archive.dart';
 import '../../league/league.dart';
-import '../../league/selection.dart';
 import '../../league/prediction.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
-import 'dashboard_tabs.dart' show openGame, openSchool, scoreLine, tournamentSeed;
+import 'dashboard_tabs.dart' show openGame, openSchool, tournamentSeed;
 import 'page_sections.dart' show emptyNote;
 
 void openPreview(BuildContext context, School home, School away, int week) => Navigator.of(context).push(
@@ -28,8 +28,8 @@ class GamePreviewScreen extends StatelessWidget {
     final style = context.style;
     final league = context.app.league!;
     final p = league.matchupPrediction(home, away);
-    final meetings = league.games.where((g) => g.involves(home.id) && g.involves(away.id)).toList()
-      ..sort((a, b) => b.season != a.season ? b.season.compareTo(a.season) : b.week.compareTo(a.week));
+    // every season's meetings: archived seasons from their results, the box score read back on tap
+    final meetings = league.meetings(home.id, away.id);
     final hw = meetings.where((g) => g.wonBy(home.id)).length;
     final hp = league.teamPreview(home), ap = league.teamPreview(away);
     final homeFav = p.homePercentage >= 0.5;
@@ -189,11 +189,20 @@ class GamePreviewScreen extends StatelessWidget {
                         contentPadding: EdgeInsets.zero,
                         leading: Text('${g.season + 2018}', style: style.bold(size: 14)),
                         title: Text(
-                          '${g.result.winner.school} won ${scoreLine(g, g.result.winner.id)}',
+                          '${league.schoolById[g.winner]?.school ?? ''} won ${g.scoreFor(g.winner)}',
                           style: style.plain(color: style.textColor, size: 14),
                         ),
-                        subtitle: Text(league.playedWeekName(g), style: style.plain(size: 12)),
-                        onTap: () => openGame(context, g),
+                        subtitle: Text(g.firstFour ? 'First Four' : weekName(g.week), style: style.plain(size: 12)),
+                        onTap: () async {
+                          final messenger = ScaffoldMessenger.of(context);
+                          final played = await league.loadGame(g);
+                          if (!context.mounted) return;
+                          if (played == null) {
+                            messenger.showSnackBar(const SnackBar(content: Text('This box score is not available')));
+                            return;
+                          }
+                          openGame(context, played);
+                        },
                       ),
                   ],
                 ),

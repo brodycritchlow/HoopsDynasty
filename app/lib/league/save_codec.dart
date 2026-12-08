@@ -1,6 +1,8 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import '../data/game_data.dart';
+import 'archive.dart';
 import 'legacy.dart';
 import 'awards.dart';
 import '../engine/game_engine.dart';
@@ -18,7 +20,8 @@ import 'nil.dart';
 import 'transfers.dart';
 
 /// Save format version; bump when the layout changes and add a migration in [leagueFromSave].
-const saveFormatVersion = 1;
+///  2: past seasons live in the season archive (league/archive.dart); version 1 saves are sealed on load.
+const saveFormatVersion = 2;
 
 /// League -> JSON. Players, schools and coaches use the original's column names. Box scores are stored
 /// as lists in [boxKeys] order. Play-by-play is kept only for the user's own games, which can be
@@ -45,12 +48,15 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     'players': [
       for (final s in l.schools) ...[for (final p in l.rosters[s.id]!) p.toJson()],
     ],
-    // only the former players an archived game still lists
-    if (archived)
-      'formerPlayers': [
-        for (final p in l.formerPlayers.values)
-          if (_referencedPlayers(l).contains(p.id)) p.toJson(),
-      ],
+    // this offseason's departures (earlier ones are in the archive)
+    if (archived) 'formerPlayers': [for (final p in l.formerPlayers.values) p.toJson()],
+    'archivedSeasons': (l.archivedResults.keys.toList()..sort()),
+    if (l.playerRefs.isNotEmpty) 'playerRefs': [for (final r in l.playerRefs.values) r.toJson()],
+    'careerRecords': {
+      for (final e in l.careerRecordTally.entries) '${e.key}': [e.value.$1, e.value.$2],
+    },
+    'careerRecordGames': l.careerRecordLength,
+    'lastPlayerId': l.lastPlayerId,
     'coaches': [for (final c in l.coaches) c.toJson()],
     'conferenceTournament': {
       for (final e in l.conferenceTournament.entries)
@@ -109,28 +115,28 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
           for (final m in w) [m.home.id, m.away.id],
         ],
     ],
-    if (archived) 'games': [for (final g in l.games) _gameToJson(l, g)],
-    'news': [
-      for (final n in l.news)
-        {
-          'season': n.season,
-          'week': n.week,
-          'story': n.story,
-          'link': n.link,
-          'linktype': n.linktype,
-          'game': n.game == null ? -1 : (gameIndex[n.game!] ?? -1),
-          if (n.tournament != null) 'tournament': n.tournament,
-          if (n.recap is Recap)
-            'recap': {
-              'headline': (n.recap! as Recap).headline,
-              'lede': (n.recap! as Recap).lede,
-              'stats': (n.recap! as Recap).stats,
-              'source': (n.recap! as Recap).source.name,
-            },
-        },
-    ],
+    if (archived) 'games': [for (final g in l.games) gameToJson(l, g)],
+    'news': [for (final n in l.news) newsToJson(n, n.game == null ? -1 : (gameIndex[n.game!] ?? -1))],
   };
 }
+
+/// A news row; [game] indexes the games saved alongside it.
+Map<String, dynamic> newsToJson(NewsStory n, int game) => {
+  'season': n.season,
+  'week': n.week,
+  'story': n.story,
+  'link': n.link,
+  'linktype': n.linktype,
+  'game': game,
+  if (n.tournament != null) 'tournament': n.tournament,
+  if (n.recap is Recap)
+    'recap': {
+      'headline': (n.recap! as Recap).headline,
+      'lede': (n.recap! as Recap).lede,
+      'stats': (n.recap! as Recap).stats,
+      'source': (n.recap! as Recap).source.name,
+    },
+};
 
 /// JSON -> League. The random stream is re-seeded from the league seed and the current week, so a
 /// loaded game is reproducible but does not continue the exact stream it was saved from.
@@ -268,35 +274,8 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     ]);
   }
 
-  Map<String, num> unbox(List b) => {for (var i = 0; i < boxKeys.length; i++) boxKeys[i]: b[i] as num};
   for (final g in j['games'] as List) {
-    final m = g as Map<String, dynamic>;
-    final feed = [
-      for (final f in (m['feed'] as List?) ?? const [])
-        FeedEvent(f[0] as int, f[1] as int, f[2] as int, f[3] as int, f[4] as int, f[5] as String),
-    ];
-    // players who have since left the league are dropped from the archived roster
-    List<Player> roster(String k) => [
-      for (final id in m[k] as List)
-        if (playerById[id] != null) playerById[id]!,
-    ];
-    final result = GameResult(
-      home: l.schoolById[m['home'] as int]!,
-      away: l.schoolById[m['away'] as int]!,
-      homeScore: m['hs'] as int,
-      awayScore: m['as'] as int,
-      homeBox: unbox(m['hb'] as List),
-      awayBox: unbox(m['ab'] as List),
-      homeRoster: roster('hr'),
-      awayRoster: roster('ar'),
-      playerBox: {
-        for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: zeroBox,
-        for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): unbox(e.value as List),
-      },
-      feed: feed,
-      overtimes: m['ot'] as int,
-    );
-    l.games.add(PlayedGame(m['season'] as int, m['week'] as int, result));
+    l.games.add(gameFromJson(l, g as Map<String, dynamic>, playerById));
   }
 
   for (final n in j['news'] as List) {
@@ -321,6 +300,31 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
       );
     }
     l.news.add(story);
+  }
+  // ids are never reused; an older save starts from the highest id it still knows
+  l.lastPlayerId =
+      (j['lastPlayerId'] as int?) ??
+      [
+        for (final h in l.playerHistory) h.player,
+        ...l.hallOfFame.keys,
+        for (final r in (j['playerRefs'] as List?) ?? const []) (r as List)[0] as int,
+      ].fold<int>(0, math.max);
+  for (final r in (j['playerRefs'] as List?) ?? const []) {
+    final ref = PlayerRef.fromJson(r as List);
+    l.playerRefs[ref.id] = ref;
+  }
+  if (j['archivedSeasons'] is List) {
+    // SaveStore reads each sealed season's results file into archivedResults
+    l.archivedSeasonsToRead.addAll((j['archivedSeasons'] as List).cast<int>());
+    for (final e in ((j['careerRecords'] as Map?) ?? const {}).entries) {
+      final v = e.value as List;
+      l.careerRecordTally[int.parse(e.key as String)] = (v[0] as int, v[1] as int);
+    }
+    l.careerRecordLength = math.min((j['careerRecordGames'] as int?) ?? 0, l.games.length);
+  } else {
+    // format 1 kept every season in memory: seal the finished ones (the tally counts them all first)
+    l.sealSeasonsThrough(l.userSeason - 1);
+    l.migratedSave = true;
   }
   // NIL (added later): label an older save's buy games; one saved mid-recruiting gets its funds now
   if (j['buyGames'] is List) {
@@ -352,47 +356,71 @@ num _compact(num v) {
 
 List<num> _box(Map<String, num> b) => [for (final k in boxKeys) _compact(b[k] ?? 0)];
 
-Map<String, dynamic> _gameToJson(League l, PlayedGame g) => {
-  'season': g.season,
-  'week': g.week,
-  'home': g.home.id,
-  'away': g.away.id,
-  'hs': g.result.homeScore,
-  'as': g.result.awayScore,
-  'ot': g.result.overtimes,
-  'hb': _box(g.result.homeBox),
-  'ab': _box(g.result.awayBox),
-  'hr': [for (final p in g.result.homeRoster) p.id],
-  'ar': [for (final p in g.result.awayRoster) p.id],
-  // players who didn't play have an all-zero line: not stored, rebuilt on load. Past seasons keep
-  // player lines only for the user's games; other old games keep the score and team totals.
-  'pb': {
-    if (g.season == l.userSeason || g.involves(l.userSchoolId))
-      for (final e in g.result.playerBox.entries)
-        if (e.value.values.any((v) => v != 0)) '${e.key}': _box(e.value),
-  },
-  if (g.involves(l.userSchoolId))
-    'feed': [
-      for (final f in g.result.feed) [f.half, f.time, f.homeScore, f.awayScore, f.school, f.event],
+/// [past]: the game's season is over (other schools' player lines are dropped; archived, their
+/// rosters too, as no box score of them shows a player).
+Map<String, dynamic> gameToJson(League l, PlayedGame g, {bool? past}) {
+  final over = past ?? g.season != l.userSeason;
+  final mine = g.involves(l.userSchoolId);
+  return {
+    'season': g.season,
+    'week': g.week,
+    'home': g.home.id,
+    'away': g.away.id,
+    'hs': g.result.homeScore,
+    'as': g.result.awayScore,
+    'ot': g.result.overtimes,
+    'hb': _box(g.result.homeBox),
+    'ab': _box(g.result.awayBox),
+    'hr': [
+      if (!(past == true && !mine))
+        for (final p in g.result.homeRoster) p.id,
     ],
-};
+    'ar': [
+      if (!(past == true && !mine))
+        for (final p in g.result.awayRoster) p.id,
+    ],
+    // players who didn't play have an all-zero line: not stored, rebuilt on load. Past seasons keep
+    // player lines only for the user's games; other old games keep the score and team totals.
+    'pb': {
+      if (!over || mine)
+        for (final e in g.result.playerBox.entries)
+          if (e.value.values.any((v) => v != 0)) '${e.key}': _box(e.value),
+    },
+    if (mine)
+      'feed': [
+        for (final f in g.result.feed) [f.half, f.time, f.homeScore, f.awayScore, f.school, f.event],
+      ],
+  };
+}
 
-/// Ids of every player an archived game lists, extended as games are added.
-final _referenced = Expando<({int length, Set<int> ids})>();
-Set<int> _referencedPlayers(League l) {
-  var c = _referenced[l];
-  if (c == null || c.length > l.games.length) c = (length: 0, ids: <int>{});
-  for (var i = c.length; i < l.games.length; i++) {
-    final r = l.games[i].result;
-    for (final p in r.homeRoster) {
-      c.ids.add(p.id);
-    }
-    for (final p in r.awayRoster) {
-      c.ids.add(p.id);
-    }
-  }
-  _referenced[l] = (length: l.games.length, ids: c.ids);
-  return c.ids;
+/// A saved game; roster players not in [playerById] (they have left the league) are dropped.
+PlayedGame gameFromJson(League l, Map<String, dynamic> m, Map<int, Player> playerById) {
+  Map<String, num> unbox(List b) => {for (var i = 0; i < boxKeys.length; i++) boxKeys[i]: b[i] as num};
+  final feed = [
+    for (final f in (m['feed'] as List?) ?? const [])
+      FeedEvent(f[0] as int, f[1] as int, f[2] as int, f[3] as int, f[4] as int, f[5] as String),
+  ];
+  List<Player> roster(String k) => [
+    for (final id in m[k] as List)
+      if (playerById[id] != null) playerById[id]!,
+  ];
+  final result = GameResult(
+    home: l.schoolById[m['home'] as int]!,
+    away: l.schoolById[m['away'] as int]!,
+    homeScore: m['hs'] as int,
+    awayScore: m['as'] as int,
+    homeBox: unbox(m['hb'] as List),
+    awayBox: unbox(m['ab'] as List),
+    homeRoster: roster('hr'),
+    awayRoster: roster('ar'),
+    playerBox: {
+      for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: zeroBox,
+      for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): unbox(e.value as List),
+    },
+    feed: feed,
+    overtimes: m['ot'] as int,
+  );
+  return PlayedGame(m['season'] as int, m['week'] as int, result);
 }
 
 // A played game's JSON depends only on the game, whether its season is over, and the user's school
@@ -412,18 +440,16 @@ final _playerText = Expando<String>();
     final past = g.season != l.userSeason;
     var hit = _gameText[g];
     if (hit == null || hit.userSchool != l.userSchoolId || hit.past != past) {
-      hit = (userSchool: l.userSchoolId, past: past, text: jsonEncode(_gameToJson(l, g)));
+      hit = (userSchool: l.userSchoolId, past: past, text: jsonEncode(gameToJson(l, g)));
       _gameText[g] = hit;
     }
     if (i > 0) games.write(',');
     games.write(hit.text);
   }
   games.write(']');
-  final referenced = _referencedPlayers(l);
   final former = StringBuffer('[');
   var first = true;
   for (final p in l.formerPlayers.values) {
-    if (!referenced.contains(p.id)) continue;
     if (!first) former.write(',');
     first = false;
     former.write(_playerText[p] ??= jsonEncode(p.toJson()));

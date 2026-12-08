@@ -1,12 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../league/awards.dart';
-import '../../league/league.dart';
-import '../../model/player.dart';
+import '../../league/archive.dart';
 import '../app_state.dart';
 import '../style.dart';
 import 'coach_page.dart';
-import 'dashboard_tabs.dart' show openPlayer;
+import 'dashboard_tabs.dart' show openPlayerById;
 import 'page_sections.dart' show emptyNote;
 
 /// Awards (AwardsState): tabs National, Freshman and one per conference. National / conference cards:
@@ -77,16 +76,10 @@ class _AwardsScreenState extends State<AwardsScreen> {
   }
 }
 
-Map<int, Player> _players(League league) => {
-  ...league.formerPlayers,
-  for (final r in league.rosters.values)
-    for (final p in r) p.id: p,
-};
-
 Widget _playerRow(BuildContext context, String label, int? id) {
   final style = context.style;
   final league = context.app.league!;
-  final p = id == null ? null : _players(league)[id];
+  final p = id == null ? null : league.playerCard(id);
   if (p == null) return const SizedBox.shrink();
   final school = league.schoolById[p.schoolid];
   return ListTile(
@@ -95,7 +88,7 @@ Widget _playerRow(BuildContext context, String label, int? id) {
     title: Text(p.name, style: style.bold(size: 16)),
     subtitle: Text('$label · ${p.position} · ${school?.school ?? ''}', style: style.plain(size: 13)),
     trailing: Text('${p.overall}', style: style.bold(size: 16)),
-    onTap: () => openPlayer(context, p),
+    onTap: () => openPlayerById(context, p.id),
   );
 }
 

@@ -156,7 +156,7 @@ extension Recruiting on League {
   /// Creates the class if there is none yet (a new save created before recruiting existed).
   void ensureRecruitingClass() {
     if (recruits.isNotEmpty) return;
-    final firstId = _nextPlayerId() + 100000;
+    final firstId = peekPlayerId() + 100000;
     recruits.addAll(
       RecruitFactory(data, rng).createRecruitingClass(
         liteMode: options.liteMode,
@@ -165,8 +165,6 @@ extension Recruiting on League {
       ),
     );
   }
-
-  int _nextPlayerId() => [for (final s in schools) ...rosters[s.id]!].fold<int>(0, (a, p) => math.max(a, p.id)) + 1;
 
   String _state(Recruit r) => data.highSchoolList[r.highSchoolId]['state'] as String;
 
@@ -668,7 +666,7 @@ extension Recruiting on League {
     final arch = PlayerFactory.buildMapArchetype(off, def, sho, ins, mid, tpt, drb, pas, reb, ped, stl, ind, blk, pos);
     final hs = data.highSchoolList[r.highSchoolId];
     return Player(
-      id: _nextPlayerId(),
+      id: newPlayerId(),
       name: r.name,
       firstname: r.firstname,
       lastname: r.lastname,
@@ -793,7 +791,7 @@ extension Recruiting on League {
           if (pool.isNotEmpty) {
             r = pool.first;
           } else {
-            r = RecruitFactory(data, rng).createRecruit(_nextPlayerId() + 200000, programRating(s) ~/ 3, pos)
+            r = RecruitFactory(data, rng).createRecruit(newPlayerId() + 200000, programRating(s) ~/ 3, pos)
               ..natrank = recruits.length + 1; // unranked: after the class
             recruits.add(r);
           }
