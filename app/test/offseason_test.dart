@@ -5,6 +5,7 @@ import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/offseason.dart';
+import 'package:campus_dynasty/league/transfers.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/model/school.dart';
@@ -81,14 +82,36 @@ void main() {
     l.userUpgradePoints = 3;
     final c = l.userCoach..off = 98;
     l.spendUpgradePoint('off');
-    l.spendUpgradePoint('off');
+    l.spendUpgradePoint('off'); // already 99: costs nothing
     expect(c.off, 99);
-    expect(l.userUpgradePoints, 1);
-    l.spendUpgradePoint('rec');
+    expect(l.userUpgradePoints, 2);
+    l
+      ..spendUpgradePoint('rec')
+      ..spendUpgradePoint('def');
     expect(l.userUpgradePoints, 0);
     final rec = c.rec;
     l.spendUpgradePoint('rec'); // no points left
     expect(c.rec, rec);
+  });
+
+  test('upgrade points can be taken back this offseason, never below the starting rating', () {
+    final l = finished()..offseasonRecords();
+    l.userUpgradePoints = 3;
+    final c = l.userCoach..dev = 60;
+    l
+      ..spendUpgradePoint('dev')
+      ..spendUpgradePoint('dev');
+    expect((c.dev, l.userUpgradePoints), (62, 1));
+    // the refund record survives a save
+    final back = leagueFromSave(l.data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.userUpgradeSpent, {'dev': 2});
+    l
+      ..refundUpgradePoint('dev')
+      ..refundUpgradePoint('dev')
+      ..refundUpgradePoint('dev'); // nothing left to take back
+    expect((c.dev, l.userUpgradePoints), (60, 3));
+    l.refundUpgradePoint('off'); // never spent
+    expect(l.userUpgradePoints, 3);
   });
 
   test('coach update keeps ratings in 40..99 and leaves the user coach alone', () {
@@ -209,6 +232,8 @@ void main() {
         'carousel',
         'playerProgress',
         'customSchedule',
+        'retention',
+        'portal',
       ])
       ..startLeague(l);
     await tester.pumpWidget(CampusDynastyApp(state: state));
@@ -255,6 +280,10 @@ void main() {
     if (find.textContaining('Unassigned points will be automatically assigned').evaluate().isNotEmpty) {
       await tester.tap(find.widgetWithText(TextButton, 'Continue'));
     }
+    // retention, then recruiting (with the transfers in the class)
+    await waitFor(tester, find.text('Player Retention'));
+    expect(l.inRetention, isTrue);
+    await tester.tap(find.text('Continue'));
     // recruiting: three weeks, then the review
     await waitFor(tester, find.text('Recruiting'));
     for (var i = 0; i < 3; i++) {

@@ -11,6 +11,8 @@ import '../util/helpers.dart';
 import 'carousel.dart';
 import 'history.dart';
 import 'league.dart';
+import 'nil.dart';
+import 'transfers.dart';
 import 'rankings.dart';
 import 'recruiting.dart';
 
@@ -134,6 +136,7 @@ extension Offseason on League {
     }
     // the user's upgrade points are earned from the season just finished
     userUpgradePoints = coachUpgradePoints(userSchool).values.fold(0, (a, b) => a + b);
+    userUpgradeSpent.clear();
     // updateCoachesAge: every coach with a school
     for (final c in coaches) {
       if (c.schoolid < 0) continue;
@@ -236,22 +239,48 @@ extension Offseason on League {
 
   /// CoachProgressState: the user spends upgrade points, one rating point each (40..99).
   void spendUpgradePoint(String rating) {
-    if (userUpgradePoints <= 0) return;
+    if (userUpgradePoints <= 0 || _upgradeRating(rating) >= 99) return;
+    _setUpgradeRating(rating, _upgradeRating(rating) + 1);
+    userUpgradePoints--;
+    userUpgradeSpent[rating] = (userUpgradeSpent[rating] ?? 0) + 1;
+  }
+
+  /// Takes back a point spent on [rating] this offseason (never below where the rating started).
+  void refundUpgradePoint(String rating) {
+    final spent = userUpgradeSpent[rating] ?? 0;
+    if (spent <= 0) return;
+    _setUpgradeRating(rating, _upgradeRating(rating) - 1);
+    userUpgradePoints++;
+    if (spent == 1) {
+      userUpgradeSpent.remove(rating);
+    } else {
+      userUpgradeSpent[rating] = spent - 1;
+    }
+  }
+
+  int _upgradeRating(String rating) {
     final c = userCoach;
-    int up(int v) => math.min(v + 1, 99);
+    return switch (rating) {
+      'off' => c.off,
+      'def' => c.def,
+      'dev' => c.dev,
+      'rec' => c.rec,
+      _ => 99, // unknown: nothing to upgrade
+    };
+  }
+
+  void _setUpgradeRating(String rating, int v) {
+    final c = userCoach;
     switch (rating) {
       case 'off':
-        c.off = up(c.off);
+        c.off = v;
       case 'def':
-        c.def = up(c.def);
+        c.def = v;
       case 'dev':
-        c.dev = up(c.dev);
+        c.dev = v;
       case 'rec':
-        c.rec = up(c.rec);
-      default:
-        return;
+        c.rec = v;
     }
-    userUpgradePoints--;
   }
 
   // ------------------------------------------------------------------------------- week 43 -> 44
@@ -511,7 +540,9 @@ extension Offseason on League {
 
   /// playerUpdate: drafted players and graduating seniors leave; everyone else progresses.
   /// Returns who left.
-  List<Departure> offseasonPlayers() {
+  /// [interactive]: stop at the Retention screen (the app); otherwise retention runs without the user
+  /// paying anyone, and recruiting starts with the transfers in the class.
+  List<Departure> offseasonPlayers({bool interactive = false}) {
     legacyUpdate(); // LoadingPlayerProgress: legacyUpdate, then playerUpdate
     final draftedIds = draft.map((d) => d.player).toSet();
     final departed = <Departure>[];
@@ -533,9 +564,11 @@ extension Offseason on League {
     for (final d in departed) {
       formerPlayers[d.player.id] = d.player;
     }
-    // LoadingPlayerProgress then builds the recruiting targets and budget: recruiting week 1
-    buildSchoolTargets();
-    userWeek = Recruiting.recruitingWeek;
+    // retention and the transfer portal (not in the original), then LoadingPlayerProgress builds the
+    // recruiting targets and budget: recruiting week 1
+    startRetention();
+    if (interactive) return departed;
+    startRecruiting();
     return departed;
   }
 
@@ -546,7 +579,7 @@ extension Offseason on League {
   /// team ratings; records cleared; national and conference rankings by schoolRating (which also
   /// become the initial rankings); then the season starts at week 1.
   /// newSeasonUpdate(customSchedule): [custom] holds the user's 14 non-conference opponents.
-  void newSeason({List<School>? custom}) {
+  void newSeason({List<School>? custom, List<bool>? customHome}) {
     final factory = LeagueFactory(data, rng);
     var nextId = [for (final s in schools) ...rosters[s.id]!].fold<int>(0, (a, p) => math.max(a, p.id)) + 1;
     for (final s in schools) {
@@ -566,7 +599,10 @@ extension Offseason on League {
         ..ssnl = 0
         ..seed = 0;
     }
-    schedule = ScheduleFactory(rng).create(schools, liteMode: options.liteMode, user: userSchool, custom: custom);
+    schedule = ScheduleFactory(rng)
+        .create(schools, liteMode: options.liteMode, user: userSchool, custom: custom, customHome: customHome);
+    recordBuyGames();
+    pruneNilDeals();
     conferenceTournament.clear();
     nationalTournament.clear();
 
@@ -591,9 +627,11 @@ extension Offseason on League {
     draftHistory.addAll(draft);
     draft.clear();
     userUpgradePoints = 0;
+    userUpgradeSpent.clear();
     // createRecruitingClass: next year's class
     recruits.clear();
     walkOns.clear();
+    userRecruited.clear();
     targets.clear();
     userBudget = 0;
     ensureRecruitingClass();

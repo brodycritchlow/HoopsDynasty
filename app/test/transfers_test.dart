@@ -1,0 +1,145 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/carousel.dart';
+import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/nil.dart';
+import 'package:campus_dynasty/league/offseason.dart';
+import 'package:campus_dynasty/league/recruiting.dart';
+import 'package:campus_dynasty/league/save_codec.dart';
+import 'package:campus_dynasty/league/transfers.dart';
+import 'package:flutter_test/flutter_test.dart';
+
+void main() {
+  late GameData data;
+  setUpAll(() async {
+    data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
+  });
+
+  /// A league at the Retention screen (after the draft and graduation).
+  League toRetention({int seed = 77, int user = 7}) {
+    final l = League.create(data, userSchoolId: user, seed: seed);
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers(interactive: true);
+    return l;
+  }
+
+  test('retention: the user\'s players at risk, with a reason; paying cuts the risk', () {
+    final l = toRetention();
+    expect(l.inRetention, isTrue);
+    expect(l.userWeek, lessThan(Recruiting.recruitingWeek));
+    expect(l.nilAsks, isNotEmpty);
+    for (final a in l.nilAsks) {
+      final p = l.playerById(a.player)!;
+      expect(p.schoolid, l.userSchoolId);
+      expect(p.onScholarship, 1);
+      expect(a.risk, inInclusiveRange(2, 90));
+      expect(a.paidRisk, lessThan(a.risk));
+      expect(['nil', 'noNil', 'minutes'], contains(a.reason));
+      expect(a.raise, greaterThan(0));
+    }
+    // computer schools' leavers are already in the portal (off their rosters)
+    expect(l.portalPlayers, isNotEmpty);
+    for (final p in l.portalPlayers.values) {
+      expect(l.rosters[p.schoolid]!.contains(p), isFalse);
+    }
+  });
+
+  test('paying: comes out of the fund, can be undone, never beyond the fund', () {
+    final l = toRetention();
+    final a = l.nilAsks.first;
+    l.nilFund[l.userSchoolId] = a.raise + 10;
+    expect(l.setUserRetention(a, true), isTrue);
+    expect(l.nilFund[l.userSchoolId], 10);
+    expect(l.setUserRetention(a, false), isTrue);
+    expect(l.nilFund[l.userSchoolId], a.raise + 10);
+    l.nilFund[l.userSchoolId] = a.raise - 5;
+    expect(l.setUserRetention(a, true), isFalse);
+    expect(a.paid, isNot(true));
+  });
+
+  test('transfers join the recruiting class (TR), ranked in; ~3-7 a team', () {
+    final l = toRetention();
+    l.startRecruiting();
+    expect(l.inRetention, isFalse);
+    expect(l.userWeek, Recruiting.recruitingWeek);
+    final tr = l.recruits.where((r) => r.isTransfer).toList();
+    expect(tr.length / l.schools.length, inInclusiveRange(3.0, 7.0));
+    final ranks = l.recruits.map((r) => r.natrank).toList()..sort();
+    expect(ranks, List.generate(l.recruits.length, (i) => i + 1)); // one national ranking
+    for (final r in tr) {
+      final p = l.portalPlayers[r.transferPlayer]!;
+      expect(r.overall, p.overall);
+      expect(r.highSchool, l.schoolById[r.transferFrom]!.school);
+      // his old school doesn't recruit him back
+      expect(l.targetsOf(r).any((t) => t.school == r.transferFrom), isFalse);
+    }
+  });
+
+  test('a transfer commit moves the player himself; unsigned ones go home on signing day', () {
+    final l = toRetention(seed: 21, user: 3);
+    l.startRecruiting();
+    final tr = l.recruits.where((r) => r.isTransfer).toList();
+    final before = {for (final r in tr) r.transferPlayer: l.portalPlayers[r.transferPlayer]!};
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+    }
+    l.coachRecruitingUpdate();
+    expect(l.portalPlayers, isEmpty);
+    var moved = 0;
+    for (final r in tr) {
+      final p = before[r.transferPlayer]!;
+      if (r.isCommitted) {
+        moved++;
+        expect(p.schoolid, r.committed);
+        expect(l.rosters[r.committed]!.contains(p), isTrue);
+        expect(p.gradeid, greaterThan(1)); // he keeps his class
+      } else {
+        expect(l.recruits.contains(r), isFalse);
+        final home = l.rosters[r.transferFrom]!.contains(p);
+        expect(home || l.formerPlayers.containsKey(p.id), isTrue);
+      }
+    }
+    expect(moved, greaterThan(tr.length ~/ 2));
+    for (final s in l.schools) {
+      expect(l.scholarshipsUsed(s), lessThanOrEqualTo(13), reason: s.school);
+      expect(l.nilFund[s.id]!, greaterThanOrEqualTo(0));
+    }
+  });
+
+  test('the user can recruit a transfer with points and NIL', () {
+    final l = toRetention();
+    l.startRecruiting();
+    final r =
+        (l.recruits.where((r) => r.isTransfer && r.transferFrom != l.userSchoolId).toList()
+              ..sort((a, b) => b.natrank.compareTo(a.natrank)))
+            .first; // a modest one
+    l.setUserQuota(r, l.userBudget);
+    l.nilFund[l.userSchoolId] = 5000;
+    l.setUserNil(r, l.nilValue(r) * 2);
+    expect(l.userPursued(r), isTrue);
+    expect(l.recruitTargetRating(r, l.target(r, l.userSchoolId)!, projected: true), greaterThan(0));
+  });
+
+  test('retention and portal players survive save -> load', () {
+    final l = toRetention();
+    l.setUserRetention(l.nilAsks.first, true);
+    var back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.inRetention, isTrue);
+    expect(back.nilAsks.length, l.nilAsks.length);
+    expect(back.nilAsks.first.paid, isTrue);
+    expect(back.portalPlayers.keys.toSet(), l.portalPlayers.keys.toSet());
+    l.startRecruiting();
+    back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    final tr = back.recruits.where((r) => r.isTransfer).toList();
+    expect(tr.length, l.recruits.where((r) => r.isTransfer).length);
+    expect(tr.every((r) => back.portalPlayers.containsKey(r.transferPlayer)), isTrue);
+  });
+}

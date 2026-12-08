@@ -1,9 +1,10 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'logs_screen.dart';
+
 import '../../news/news_ai.dart';
 import '../app_state.dart';
 import '../style.dart';
-import 'sim_season_screen.dart';
 
 /// Settings (SettingsState.build): "Global Settings" (Dark Mode), "Save Settings" (Auto Upgrade,
 /// Unlimited Age) and the Sim Season / Sim Regular Season buttons, as in the original. This rebuild's
@@ -33,23 +34,6 @@ class SettingsScreen extends StatelessWidget {
       activeTrackColor: OriginalStyle.cdPrimary.withValues(alpha: 0.5),
       onChanged: onChanged,
     );
-    Widget pill(String label, VoidCallback? onPressed) => Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 72, vertical: 6),
-      child: FilledButton(
-        style: FilledButton.styleFrom(
-          backgroundColor: Color.alphaBlend(OriginalStyle.cdPrimary.withValues(alpha: 0.12), style.backColor),
-          foregroundColor: style.textColor,
-          minimumSize: const Size.fromHeight(50),
-          shape: const StadiumBorder(),
-        ),
-        onPressed: onPressed,
-        child: Text(label, style: style.bold(size: 18).copyWith(letterSpacing: 1.5)),
-      ),
-    );
-    void sim(bool wholeSeason) =>
-        Navigator.of(context)
-            .push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => SimSeasonScreen(wholeSeason: wholeSeason)));
-
     final originalPart = <Widget>[
       title('Global Settings'),
       toggle('Dark Mode', null, app.dark, app.setDark),
@@ -75,8 +59,6 @@ class SettingsScreen extends StatelessWidget {
             app.leagueChanged();
           },
         ),
-        pill('Sim Season', league.canSimWeek ? () => sim(true) : null),
-        pill('Sim Regular Season', league.userWeek <= 30 ? () => sim(false) : null),
       ],
     ];
 
@@ -107,6 +89,13 @@ class SettingsScreen extends StatelessWidget {
         activeThumbColor: OriginalStyle.cdPrimary,
         activeTrackColor: OriginalStyle.cdPrimary.withValues(alpha: 0.5),
         onChanged: app.setEnhancedNews,
+      ),
+      ListTile(
+        contentPadding: const EdgeInsets.symmetric(horizontal: 24),
+        title: Text('Logs', style: style.bold(size: 19)),
+        subtitle: Text('Errors and recent actions, to copy and send', style: style.plain(size: 16)),
+        trailing: const Icon(Icons.chevron_right),
+        onTap: () => openLogs(context),
       ),
       ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),

@@ -38,7 +38,7 @@ void main() {
     for (var w = 0; w < 12; w++) {
       league.simWeek();
     }
-    facts = GameFacts.build(league, league.news.last.game!);
+    facts = GameFacts.build(league, league.news.lastWhere((n) => n.game != null).game!);
   });
 
   tearDown(
@@ -46,12 +46,13 @@ void main() {
   );
 
   test('regular-season games produce news stories', () {
-    expect(league.news, isNotEmpty);
-    expect(league.news.every((n) => n.game != null && n.week <= 12), isTrue);
+    expect(league.news.where((n) => n.game != null), isNotEmpty);
+    // (a Top 25 story has no game)
+    expect(league.news.every((n) => n.week <= 12), isTrue);
   });
 
   test('fact sheet for the model contains no numbers', () {
-    for (final n in league.news) {
+    for (final n in league.news.where((n) => n.game != null)) {
       expect(GameFacts.build(league, n.game!).toPrompt(), isNot(matches(RegExp(r'\d'))));
     }
   });
@@ -153,7 +154,7 @@ void main() {
     });
 
     test('template stories are faithful too', () {
-      for (final n in league.news) {
+      for (final n in league.news.where((n) => n.game != null)) {
         final f = GameFacts.build(league, n.game!);
         final t = f.templateStory();
         expect(f.isFaithful('${t.headline}. ${t.lede}'), isTrue, reason: '${t.headline}. ${t.lede}');

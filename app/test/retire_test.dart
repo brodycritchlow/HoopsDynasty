@@ -34,6 +34,7 @@ void main() {
     l.retireUser(UserCoachSetup(firstname: 'New', lastname: 'Guy', appearance: '1_1_1_0'));
     final me = l.userCoach;
     expect(me.id, isNot(old.id));
+    expect(l.userCoachIds, containsAll([old.id, me.id])); // the User Record keeps the old coach's games
     expect(me.schoolid, -1);
     expect(me.age, 30);
     expect(old.userCoach, 0);

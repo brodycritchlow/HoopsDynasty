@@ -14,6 +14,8 @@ import 'carousel.dart';
 import 'history.dart';
 import 'recruiting.dart';
 import 'league.dart';
+import 'nil.dart';
+import 'transfers.dart';
 
 /// Save format version; bump when the layout changes and add a migration in [leagueFromSave].
 const saveFormatVersion = 1;
@@ -66,6 +68,7 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     if (l.weeklyRanks.isNotEmpty) 'weeklyRanks': {for (final e in l.weeklyRanks.entries) '${e.key}': e.value},
     if (l.draftHistory.isNotEmpty) 'draftHistory': [for (final d in l.draftHistory) d.toJson()],
     'userUpgradePoints': l.userUpgradePoints,
+    if (l.userUpgradeSpent.isNotEmpty) 'userUpgradeSpent': l.userUpgradeSpent,
     'recruits': [for (final r in l.recruits) r.toJson()],
     if (l.walkOns.isNotEmpty) 'walkOns': l.walkOns.toList(),
     'targets': [
@@ -73,6 +76,17 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
         for (final t in list) t.toJson(),
     ],
     'userBudget': l.userBudget,
+    if (l.notifications.isNotEmpty) 'notifications': l.notifications,
+    if (l.userRecruited.isNotEmpty) 'userRecruited': l.userRecruited.toList(),
+    'userCoachIds': l.userCoachIds.toList(),
+    if (l.offseasonStep != null) 'offseasonStep': l.offseasonStep,
+    if (l.nilAsks.isNotEmpty) 'nilAsks': [for (final a in l.nilAsks) a.toJson()],
+    if (l.portalPlayers.isNotEmpty) 'portalPlayers': [for (final p in l.portalPlayers.values) p.toJson()],
+    if (l.nilFund.isNotEmpty) 'nilFund': {for (final e in l.nilFund.entries) '${e.key}': e.value},
+    'buyGames': [for (final b in l.buyGames) b.toJson()],
+    'buyGamesRule': 2, // 2: only prestige 60+ hosts pay guarantees
+    if (l.nilDeals.isNotEmpty) 'nilDeals': {for (final e in l.nilDeals.entries) '${e.key}': e.value},
+    if (l.userNilReport.isNotEmpty) 'userNilReport': l.userNilReport,
     'trainingPoints': {for (final e in l.trainingPoints.entries) '${e.key}': e.value},
     'trainingSpent': {for (final e in l.trainingSpent.entries) '${e.key}': e.value},
     if (l.carousel != null) 'carousel': l.carousel!.toJson(),
@@ -146,7 +160,11 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     final former = Player.fromJson(p as Map<String, dynamic>);
     l.formerPlayers[former.id] = former;
   }
-  final playerById = {...l.formerPlayers, for (final p in players) p.id: p};
+  for (final p in (j['portalPlayers'] as List?) ?? const []) {
+    final player = Player.fromJson(p as Map<String, dynamic>);
+    l.portalPlayers[player.id] = player;
+  }
+  final playerById = {...l.formerPlayers, ...l.portalPlayers, for (final p in players) p.id: p};
   l.rosters = {for (final s in l.schools) s.id: <Player>[]};
   for (final p in players) {
     l.rosters[p.schoolid]?.add(p);
@@ -190,6 +208,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     l.draftHistory.add(DraftPick.fromJson(d as Map<String, dynamic>));
   }
   l.userUpgradePoints = (j['userUpgradePoints'] as int?) ?? 0;
+  l.userUpgradeSpent.addAll(((j['userUpgradeSpent'] as Map?) ?? const {}).cast<String, int>());
   l.walkOns.addAll(((j['walkOns'] as List?) ?? const []).cast<int>());
   for (final r in (j['recruits'] as List?) ?? const []) {
     l.recruits.add(Recruit.fromJson(r as Map<String, dynamic>));
@@ -199,6 +218,29 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     l.targets.putIfAbsent(target.recruit, () => []).add(target);
   }
   l.userBudget = (j['userBudget'] as int?) ?? 0;
+  l.notifications.addAll(((j['notifications'] as List?) ?? const []).cast<int>());
+  l.userRecruited.addAll(((j['userRecruited'] as List?) ?? const []).cast<int>());
+  l.userCoachIds.addAll(((j['userCoachIds'] as List?) ?? const []).cast<int>());
+  l.offseasonStep = j['offseasonStep'] as String?;
+  for (final a in (j['nilAsks'] as List?) ?? const []) {
+    l.nilAsks.add(NilAsk.fromJson(a as Map<String, dynamic>));
+  }
+  // a save from before this was kept: recruits the user is spending on now (a commit's spending is
+  // reset, so earlier lost recruits can't be told apart from the automatic suitor entries)
+  if (!j.containsKey('userRecruited')) {
+    for (final list in l.targets.values) {
+      for (final t in list) {
+        if (t.school == l.userSchoolId && (t.quota > 0 || t.nil > 0)) l.userRecruited.add(t.recruit);
+      }
+    }
+  }
+  for (final e in ((j['nilFund'] as Map?) ?? const {}).entries) {
+    l.nilFund[int.parse(e.key as String)] = e.value as int;
+  }
+  for (final e in ((j['nilDeals'] as Map?) ?? const {}).entries) {
+    l.nilDeals[int.parse(e.key as String)] = e.value as int;
+  }
+  l.userNilReport.addAll(((j['userNilReport'] as Map?) ?? const {}).cast<String, int>());
   for (final e in ((j['trainingPoints'] as Map?) ?? const {}).entries) {
     l.trainingPoints[int.parse(e.key as String)] = e.value as int;
   }
@@ -246,7 +288,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
       homeRoster: roster('hr'),
       awayRoster: roster('ar'),
       playerBox: {
-        for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: {for (final k in boxKeys) k: 0},
+        for (final id in [...m['hr'] as List, ...m['ar'] as List]) id as int: zeroBox,
         for (final e in (m['pb'] as Map).entries) int.parse(e.key as String): unbox(e.value as List),
       },
       feed: feed,
@@ -277,6 +319,24 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
       );
     }
     l.news.add(story);
+  }
+  // NIL (added later): label an older save's buy games; one saved mid-recruiting gets its funds now
+  if (j['buyGames'] is List) {
+    for (final b in j['buyGames'] as List) {
+      final game = BuyGame.fromJson(b as Map<String, dynamic>);
+      // a save from before only 60+ programs paid guarantees: drop a mid-major's
+      final oldRule = j['buyGamesRule'] == null;
+      if (!oldRule || (l.schoolById[game.home]?.prestige ?? 0) >= Nil.buyHostPrestige) l.buyGames.add(game);
+    }
+  } else {
+    l.recordBuyGames();
+  }
+  // a save from before the user's coaches were kept: the coach(es) flagged as the user's
+  if (l.userCoachIds.isEmpty) {
+    l.userCoachIds.addAll(l.coaches.where((c) => c.userCoach == 1).map((c) => c.id));
+  }
+  if (l.nilFund.isEmpty && l.userWeek >= Recruiting.recruitingWeek && l.userWeek <= Recruiting.recruitingReviewWeek) {
+    l.grantNilFunds();
   }
   return l;
 }

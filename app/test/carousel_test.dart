@@ -164,4 +164,28 @@ void main() {
     back.finishCarousel();
     expect(back.draft, isNotEmpty);
   });
+
+  test('rivalry: the record against the rivals over the tenure weighs on the fire rating and the hot seat', () {
+    final l = atCarousel(seasons: 3);
+    for (final c in l.coaches.where((c) => c.schoolid >= 0).take(40)) {
+      final s = l.schoolById[c.schoolid]!;
+      final rivals = {s.conferenceRival, s.nationalRival}..removeWhere((id) => id < 0);
+      final r = l.rivalryRecord(c);
+      // every game counted is against a rival, in a season he coached there
+      final seasons = {
+        for (final h in l.historyOf(s.id))
+          if (h.coach == c.id) h.season,
+        l.userSeason,
+      };
+      final expected = l.games.where(
+        (g) =>
+            seasons.contains(g.season) && g.involves(s.id) && rivals.contains(g.home.id == s.id ? g.away.id : g.home.id),
+      );
+      expect(r.wins + r.losses, expected.length, reason: s.school);
+      expect(l.rivalryPressure(c), bind((r.wins - r.losses) * 25, -250, 250));
+      final losing = c.schoolExperience >= 3 && r.wins + r.losses >= 6 && r.wins * 4 <= r.wins + r.losses && s.ssnw < 25;
+      expect(l.coachLosingRivalry(c), losing, reason: s.school);
+      if (losing && !l.coachImprovement(c)) expect(l.coachHotSeated(c), isTrue, reason: s.school);
+    }
+  });
 }

@@ -13,6 +13,8 @@ import 'loading_sim_screen.dart';
 import 'carousel_screen.dart';
 import 'recruiting_screen.dart';
 import 'shell.dart' show plainAppBar;
+import 'transfer_screens.dart';
+import '../../league/transfers.dart';
 
 /// The dashboard's "Continue" in the offseason: runs the step for the current week behind the
 /// original's loading text, then opens that week's screen.
@@ -52,6 +54,11 @@ Future<void> continueOffseason(BuildContext context) async {
   }
   app.leagueChanged(save: false);
   if (!context.mounted) return;
+  // between the draft and recruiting: retention
+  if (league.inRetention) {
+    await nav.push(MaterialPageRoute(builder: (_) => const RetentionScreen()));
+    return;
+  }
   await nav.push(
     MaterialPageRoute(
       builder: (_) => switch (league.userWeek) {
@@ -72,6 +79,7 @@ class CoachProgressScreen extends StatefulWidget {
 }
 
 class _CoachProgressScreenState extends State<CoachProgressScreen> {
+  bool _continuing = false;
   @override
   void initState() {
     super.initState();
@@ -143,6 +151,16 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
   }
 
   Future<void> _continue() async {
+    if (_continuing) return;
+    setState(() => _continuing = true);
+    try {
+      await _advance();
+    } finally {
+      if (mounted) setState(() => _continuing = false);
+    }
+  }
+
+  Future<void> _advance() async {
     final app = context.app;
     final league = app.league!;
     final nav = Navigator.of(context);
@@ -171,8 +189,8 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
       if (go != true || !mounted) return;
     }
     // LoadingCoachProgress: coachUpdate, then the carousel opens
-    await nav.push(
-      MaterialPageRoute(
+    final completed = await nav.push<bool>(
+      MaterialPageRoute<bool>(
         fullscreenDialog: true,
         builder: (_) => LoadingSimScreen(
           title: 'Contacting Athletic Directors...',
@@ -183,7 +201,7 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
         ),
       ),
     );
-    if (!mounted) return;
+    if (!mounted || completed != true) return;
     app.leagueChanged(save: false);
     nav.pushReplacement(MaterialPageRoute(builder: (_) => const CarouselScreen()));
   }
@@ -224,7 +242,8 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
     final league = app.league!;
     final coach = league.userCoach;
 
-    // CoachProgressState: a card per rating, the value over its name, + on the right
+    // CoachProgressState: a card per rating, the value over its name, + on the right; - on the left takes
+    // back a point spent this offseason (the original had no undo)
     Widget card(Widget child, {VoidCallback? onTap}) => Card(
       color: style.frontColor,
       elevation: style.mode == UiMode.original ? 6 : 0,
@@ -237,7 +256,20 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
         padding: const EdgeInsets.symmetric(vertical: 14),
         child: Row(
           children: [
-            const SizedBox(width: 56),
+            SizedBox(
+              width: 56,
+              child: IconButton(
+                tooltip: 'Remove $label point',
+                icon: Icon(
+                  Icons.remove,
+                  size: 30,
+                  color: (league.userUpgradeSpent[key] ?? 0) > 0 ? style.textColor : style.greyText,
+                ),
+                onPressed: (league.userUpgradeSpent[key] ?? 0) > 0
+                    ? () => setState(() => league.refundUpgradePoint(key))
+                    : null,
+              ),
+            ),
             Expanded(
               child: Column(
                 children: [
@@ -304,7 +336,7 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
             heroTag: null,
             backgroundColor: style.mode == UiMode.original ? OriginalStyle.cdSecondary : null,
             foregroundColor: style.mode == UiMode.original ? Colors.white : null,
-            onPressed: _continue,
+            onPressed: _continuing ? null : _continue,
             icon: const Icon(Icons.arrow_forward),
             label: Text(
               'Continue',
@@ -342,9 +374,10 @@ class DraftResultsScreen extends StatelessWidget {
       nav.pushReplacement(MaterialPageRoute(builder: (_) => const TrainingScreen()));
       return;
     }
-    await loading('Training Players...', league.offseasonPlayers); // LoadingPlayerProgress
+    // LoadingPlayerProgress, then retention and the transfer portal before recruiting
+    await loading('Training Players...', () => league.offseasonPlayers(interactive: true));
     app.leagueChanged(save: false);
-    nav.pushReplacement(MaterialPageRoute(builder: (_) => const RecruitingScreen()));
+    nav.pushReplacement(MaterialPageRoute(builder: (_) => const RetentionScreen()));
   }
 
   @override
@@ -552,7 +585,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
           work: () async {
             league
               ..applyTraining()
-              ..offseasonPlayers();
+              ..offseasonPlayers(interactive: true);
             await app.save();
           },
         ),
@@ -560,7 +593,7 @@ class _TrainingScreenState extends State<TrainingScreen> {
     );
     if (!mounted) return;
     app.leagueChanged(save: false);
-    nav.pushReplacement(MaterialPageRoute(builder: (_) => const RecruitingScreen()));
+    nav.pushReplacement(MaterialPageRoute(builder: (_) => const RetentionScreen()));
   }
 
   @override

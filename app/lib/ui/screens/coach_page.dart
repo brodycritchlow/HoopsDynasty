@@ -113,13 +113,16 @@ class _Overview extends StatelessWidget {
         if (!isUser && school != null)
           Builder(
             builder: (context) {
-              final (uw, ul) = userRecordVersus(league, school.id, coachId: c.id);
-              final (pw, pl) = userRecordVersus(league, school.id);
+              // against this coach (the games he coached): the user's school, coach and every user coach
+              final h = headToHead(league, school.id, vsCoach: c.id);
+              final (cw, cl) = h.coach;
+              final (pw, pl) = h.program;
+              final (uw, ul) = h.user;
               return style.section(
                 title: 'Record',
-                children: uw + ul + pw + pl == 0
+                children: cw + cl + pw + pl + uw + ul == 0
                     ? [emptyNote(context, 'No Matchups Recorded')]
-                    : [row('User Record vs. Coach', '$uw-$ul'), row('User Record vs. School', '$pw-$pl')],
+                    : [row('Coach Record', '$cw-$cl'), row('School Record', '$pw-$pl'), row('User Record', '$uw-$ul')],
               );
             },
           ),

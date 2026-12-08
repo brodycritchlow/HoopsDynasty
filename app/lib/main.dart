@@ -1,13 +1,47 @@
+import 'dart:io';
+
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'ui/app_state.dart';
+import 'util/app_log.dart';
 import 'ui/screens/dev_gallery.dart';
 import 'ui/screens/home_screen.dart';
 import 'ui/screens/shell.dart';
 
-Future<void> main() async {
+Future<void> main() => runLogged(() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await appLog.init();
+  WidgetsBinding.instance.addObserver(AppLogObserver());
+  appLog.step(
+    'App started (${kReleaseMode ? 'release' : 'debug'}, ${Platform.operatingSystem} '
+    '${Platform.operatingSystemVersion})',
+  );
+  // in release a broken widget shows this instead of a blank grey box
+  if (kReleaseMode) ErrorWidget.builder = (details) => _BrokenWidget(details);
   runApp(CampusDynastyApp(state: await AppState.load()));
+});
+
+/// What a widget that failed to build shows in release: a short notice pointing at Settings > Logs.
+class _BrokenWidget extends StatelessWidget {
+  const _BrokenWidget(this.details);
+  final FlutterErrorDetails details;
+
+  @override
+  Widget build(BuildContext context) => Directionality(
+    textDirection: TextDirection.ltr,
+    child: Container(
+      color: const Color(0xFFFFF3E0),
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      child: Text(
+        'Something went wrong here. The details are in Settings > Logs.\n${details.exceptionAsString()}',
+        maxLines: 6,
+        overflow: TextOverflow.ellipsis,
+        style: const TextStyle(color: Color(0xFF8A3A00), fontSize: 13),
+      ),
+    ),
+  );
 }
 
 class CampusDynastyApp extends StatelessWidget {

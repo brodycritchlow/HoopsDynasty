@@ -106,7 +106,12 @@ bool faithfulText(
   if (RegExp(r'start to finish', caseSensitive: false).hasMatch(text)) return false;
 
   final allowed = schools.toSet();
-  if (hasNearMissName(text, allowed, players: players)) return false;
+  // round names ("Finishing Four") are not misspelled school or mascot names ("Fighting ...")
+  var named = text;
+  for (final p in allowedPhrases) {
+    named = named.replaceAll(RegExp(RegExp.escape(p), caseSensitive: false), ' ');
+  }
+  if (hasNearMissName(named, allowed, players: players)) return false;
   final abbrs = {...allowed.map((s) => s.abbr), for (final p in players) p.suffixname.replaceAll('.', '')};
   for (final m in RegExp(r'\b[A-Z]{2,5}\b').allMatches(text)) {
     if (!abbrs.contains(m.group(0))) return false;
@@ -156,6 +161,59 @@ int sentenceCount(String text, League league) {
   return RegExp(r'[.!?](\s|$)').allMatches(plain).length;
 }
 
+/// Capitalised headline words that are not names ("Stuns" is not a misspelled "Storrs").
+const _headlineWords = {
+  'Stuns',
+  'Edges',
+  'Holds',
+  'Rolls',
+  'Beats',
+  'Falls',
+  'Takes',
+  'Routs',
+  'Rally',
+  'Rallies',
+  'Cruises',
+  'Survives',
+  'Outlasts',
+  'Escapes',
+  'Upsets',
+  'Powers',
+  'Pulls',
+  'Slips',
+  'Sinks',
+  'Knocks',
+  'Claims',
+  'Storms',
+  'Stays',
+  'Stops',
+  'Blows',
+  'Comes',
+  'Finds',
+  'Makes',
+  'Keeps',
+  'Earns',
+  'Rides',
+  'Tops',
+  'Downs',
+  'Topples',
+  'Thumps',
+  'Hands',
+  'Grabs',
+  'Seals',
+  'Snaps',
+  'Steals',
+  'Wins',
+  'Fends',
+  'Finishing',
+  'Terrific',
+  'Sweet',
+  'Elite',
+  'Final',
+  'Title',
+  'Champions',
+};
+
 int _editDistance(String a, String b) {
   var prev = List<int>.generate(b.length + 1, (i) => i);
   for (var i = 1; i <= a.length; i++) {
@@ -179,7 +237,7 @@ bool hasNearMissName(String text, Iterable<School> schools, {Iterable<Player> pl
   };
   for (final m in RegExp(r'\b[A-Z][a-z]{4,}\b').allMatches(text)) {
     final w = m.group(0)!;
-    if (names.contains(w) || playerWords.contains(w)) continue;
+    if (names.contains(w) || playerWords.contains(w) || _headlineWords.contains(w)) continue;
     for (final n in names) {
       if (w.substring(0, 2) == n.substring(0, 2) && _editDistance(w, n) <= 4 && _editDistance(w, n) < n.length - 2) {
         return true;

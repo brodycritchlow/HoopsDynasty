@@ -17,6 +17,7 @@ import 'flow_test.dart' show settle;
 void main() {
   late GameData data;
   late League l;
+  late Set<int> titleTeam;
   setUpAll(() async {
     data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
     l = League.create(data, userSchoolId: 0, seed: 5);
@@ -26,16 +27,20 @@ void main() {
     l
       ..offseasonRecords()
       ..offseasonCoaches()
-      ..finishCarousel()
-      ..offseasonPlayers();
+      ..finishCarousel();
+    final champ = l.leagueHistory.last.champion;
+    titleTeam = {for (final p in l.rosters[champ]!) p.id};
+    l.offseasonPlayers();
   });
 
   test('school award codes: champions, final four and conference champions', () {
     final champ = l.leagueHistory.last.champion;
     final hof = l.hallOfFame.values.where((h) => h.schoolid == champ);
     final anyChampPlayer = [...l.rosters[champ]!, ...hof.map((h) => l.formerPlayers[h.id]).whereType()];
-    expect(anyChampPlayer.isEmpty || l.rosters[champ]!.every((p) => p.awards.contains('nc 1 ,')), isTrue);
-    expect(l.rosters[champ]!.first.awards, contains('ff 1 ,'));
+    // the title team's returning players (transfers who arrived since don't have the award)
+    final returning = l.rosters[champ]!.where((p) => titleTeam.contains(p.id)).toList();
+    expect(anyChampPlayer.isEmpty || returning.every((p) => p.awards.contains('nc 1 ,')), isTrue);
+    expect(returning.first.awards, contains('ff 1 ,'));
   });
 
   test('legacy rating: awards and wins raise it; the Hall of Fame takes 11000+ or school 100+', () {

@@ -2,6 +2,9 @@ import 'dart:async';
 
 import 'package:flutter/services.dart' show rootBundle;
 import 'package:material_ui/material_ui.dart';
+
+import '../util/app_log.dart';
+
 import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -96,6 +99,7 @@ class AppState extends ChangeNotifier {
 
   /// New game or loaded game. A new game is saved right away so it shows up under Load Game.
   void startLeague(League l) {
+    appLog.step('League: ${l.userSchool.school}, season ${l.userSeason}, week ${l.userWeek}');
     league = l;
     notifyListeners();
     if (l.saveId == null) save();
@@ -120,14 +124,22 @@ class AppState extends ChangeNotifier {
         lastSaveError = null;
       } on Object catch (e) {
         lastSaveError = e;
-        debugPrint('save failed: $e');
+        appLog.error(e, StackTrace.current, context: 'Save failed');
       }
     });
   }
 
   /// Load Game: open a save slot.
   Future<void> loadSave(int id) async {
-    final l = await saves!.load(await loadData(), id);
+    appLog.info('Load Game: slot $id');
+    final League l;
+    try {
+      l = await saves!.load(await loadData(), id);
+    } on Object catch (e, st) {
+      appLog.error(e, st, context: 'Load Game slot $id');
+      rethrow;
+    }
+    appLog.step('Loaded: ${l.userSchool.school}, season ${l.userSeason}, week ${l.userWeek}');
     league = l;
     notifyListeners();
   }

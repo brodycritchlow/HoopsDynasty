@@ -7,14 +7,17 @@ import '../model/recruit.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'nil.dart';
+import 'transfers.dart';
 import 'rankings.dart';
 
 /// One school's recruitment of one recruit (Save..SchoolsRecruiting: schoolid, playerid, quota,
-/// bonus, total). [quota] is spent every recruiting week; [total] is what has been spent so far.
+/// bonus, total). [quota] is spent every recruiting week; [total] is what has been spent so far; [nil]
+/// is the NIL offer in thousands of dollars (league/nil.dart), paid only if he commits.
 class Target {
-  Target({required this.school, required this.recruit, this.quota = 0, this.bonus = 0, this.total = 0});
+  Target({required this.school, required this.recruit, this.quota = 0, this.bonus = 0, this.total = 0, this.nil = 0});
   final int school, recruit;
-  int quota, bonus, total;
+  int quota, bonus, total, nil;
 
   Map<String, dynamic> toJson() => {
     'school': school,
@@ -22,6 +25,7 @@ class Target {
     'quota': quota,
     'bonus': bonus,
     'total': total,
+    if (nil > 0) 'nil': nil,
   };
   factory Target.fromJson(Map<String, dynamic> j) => Target(
     school: j['school'] as int,
@@ -29,7 +33,76 @@ class Target {
     quota: j['quota'] as int,
     bonus: j['bonus'] as int,
     total: j['total'] as int,
+    nil: (j['nil'] as int?) ?? 0,
   );
+}
+
+/// Counts for one recruiting pass (not in the original, which read them from SQLite): by school and
+/// position (key school * 8 + position) the roster sorted by overall, the recruits the school has
+/// committed or is chasing (for playing time), the uncommitted ones it is chasing, the players counted
+/// for the walk-on check; and each school's scholarships. A commit updates them; anything else that moves
+/// players (the portal, signing day) runs without the cache.
+class RecruitingCache {
+  RecruitingCache._();
+  final Map<int, List<Player>> posRoster = {};
+  final Map<int, List<({int id, int overall})>> pursued = {};
+  final Map<int, int> chasing = {};
+  final Map<int, int> have = {};
+  final Map<int, int> scholarships = {};
+  final Map<int, Recruit> byId = {};
+
+  /// Per school: recruitInterestInSchool's recent-winning term; per state pair: the distance.
+  final Map<int, double> history = {};
+  final Map<String, double> distance = {};
+
+  static RecruitingCache build(League l) {
+    final c = RecruitingCache._();
+    for (final s in l.schools) {
+      var sch = 0;
+      for (final p in l.rosters[s.id]!) {
+        if (p.gradeid > 1 && p.onScholarship == 1) sch++;
+        final k = s.id * 8 + p.positionid;
+        c.have[k] = (c.have[k] ?? 0) + 1;
+      }
+      c.scholarships[s.id] = sch;
+    }
+    for (final r in l.recruits) {
+      c.byId[r.id] = r;
+      final schoolsOf = <int>{for (final t in l.targetsOf(r)) t.school, if (r.isCommitted) r.committed};
+      for (final school in schoolsOf) {
+        (c.pursued[school * 8 + r.positionid] ??= []).add((id: r.id, overall: r.overall));
+      }
+      if (!r.isCommitted) {
+        for (final t in l.targetsOf(r)) {
+          final k = t.school * 8 + r.positionid;
+          c.chasing[k] = (c.chasing[k] ?? 0) + 1;
+        }
+      } else {
+        if (!r.isTransfer) {
+          final k = r.committed * 8 + r.positionid;
+          c.have[k] = (c.have[k] ?? 0) + 1;
+          if (!l.walkOns.contains(r.id)) c.scholarships[r.committed] = (c.scholarships[r.committed] ?? 0) + 1;
+        }
+      }
+    }
+    return c;
+  }
+
+  /// [r] commits to [s] (after the player joined the roster).
+  void committed(League l, Recruit r, School s, {required bool walkOn}) {
+    for (var pos = 1; pos <= 5; pos++) {
+      posRoster.remove(s.id * 8 + pos);
+    }
+    for (final t in l.targetsOf(r)) {
+      final k = t.school * 8 + r.positionid;
+      chasing[k] = (chasing[k] ?? 1) - 1;
+    }
+    if (l.target(r, s.id) == null) (pursued[s.id * 8 + r.positionid] ??= []).add((id: r.id, overall: r.overall));
+    final k = s.id * 8 + r.positionid;
+    // the roster gains the player; a high-schooler also counts as a commit (as the uncached counts do)
+    have[k] = (have[k] ?? 0) + (r.isTransfer ? 1 : 2);
+    if (!walkOn) scholarships[s.id] = (scholarships[s.id] ?? 0) + 1;
+  }
 }
 
 /// Recruiting weeks (offseason.dart buildSchoolTargetsv2 / advanceRecruitingPhase / recruitingUpdatev2 /
@@ -50,6 +123,10 @@ extension Recruiting on League {
   /// lands the recruit unless he really dislikes the school (docs/open_issues.md).
   static const pointsScale = 0.35;
 
+  /// The original's two catch-up boosts for a low-prestige user (the weekly budget and the decision
+  /// weight) are halved: NIL money is meant to make the big programs stronger (not in the original).
+  static const underdogBoost = 0.5;
+
   bool get inRecruiting => userWeek >= recruitingWeek && userWeek < recruitingReviewWeek;
 
   int get _classSize => math.max(recruits.length, 1);
@@ -60,6 +137,10 @@ extension Recruiting on League {
   List<Recruit> get uncommittedRecruits => recruits.where((r) => !r.isCommitted).toList();
   List<Recruit> committedTo(int school) => recruits.where((r) => r.committed == school).toList();
   List<Target> targetsOf(Recruit r) => targets[r.id] ?? const [];
+
+  /// The user put points or an NIL offer on him (his commit elsewhere is a lost recruit).
+  bool userPursued(Recruit r) => userRecruited.contains(r.id);
+
   Target? target(Recruit r, int school) {
     for (final t in targetsOf(r)) {
       if (t.school == school) return t;
@@ -93,6 +174,12 @@ extension Recruiting on League {
 
   /// The position's returning players (seniors leave before week 42), best first.
   List<Player> _positionRoster(School s, int pos) {
+    final cache = recruitingCache;
+    if (cache != null) return cache.posRoster[s.id * 8 + pos] ??= _positionRosterNow(s, pos);
+    return _positionRosterNow(s, pos);
+  }
+
+  List<Player> _positionRosterNow(School s, int pos) {
     final list = rosters[s.id]!.where((p) => p.positionid == pos).toList();
     if (userWeek <= 41) list.removeWhere((p) => p.gradeid == 4);
     return list..sort((a, b) => b.overall.compareTo(a.overall));
@@ -117,12 +204,24 @@ extension Recruiting on League {
 
   /// Minutes the recruit would play there right away (starter / backup), as a fraction of 40.
   double _minutesShare(School s, Recruit r, {required int cap, required bool withRecruits, int backup = 40}) {
+    final cache = recruitingCache;
+    final others = <({int id, int overall})>[];
+    if (withRecruits && userWeek >= recruitingWeek) {
+      if (cache != null) {
+        for (final e in cache.pursued[s.id * 8 + r.positionid] ?? const <({int id, int overall})>[]) {
+          if (e.id != r.id) others.add(e);
+        }
+      } else {
+        for (final c in recruits) {
+          if (c.positionid == r.positionid && c.id != r.id && (c.committed == s.id || target(c, s.id) != null)) {
+            others.add((id: c.id, overall: c.overall));
+          }
+        }
+      }
+    }
     final list = <({int id, int overall})>[
       for (final p in _positionRoster(s, r.positionid)) (id: p.id, overall: p.overall),
-      if (withRecruits && userWeek >= recruitingWeek)
-        for (final c in recruits)
-          if (c.positionid == r.positionid && c.id != r.id && (c.committed == s.id || target(c, s.id) != null))
-            (id: c.id, overall: c.overall),
+      ...others,
       (id: r.id, overall: r.overall),
     ]..sort((a, b) => b.overall.compareTo(a.overall));
     final gap = list.length > 1 ? list[0].overall - list[1].overall : list[0].overall;
@@ -151,6 +250,12 @@ extension Recruiting on League {
 
   /// Great-circle distance between two states' centres, in metres (stateDistances).
   double stateDistance(String a, String b) {
+    final cache = recruitingCache;
+    if (cache != null) return cache.distance['$a|$b'] ??= _stateDistanceNow(a, b);
+    return _stateDistanceNow(a, b);
+  }
+
+  double _stateDistanceNow(String a, String b) {
     final la = data.stateLocations[a], lb = data.stateLocations[b];
     if (la == null || lb == null) return 0;
     const rad = math.pi / 180;
@@ -165,13 +270,8 @@ extension Recruiting on League {
   /// location and distance, rank fit; less with more recruits at the position (/ 50).
   double recruitInterestInSchool(Recruit r, School s, {double recruitsAtPosition = 0}) {
     final c = coachBySchool[s.id]!;
-    var history = 0.0;
-    for (final h in historyOf(s.id)) {
-      if (userSeason - h.season >= 5) continue;
-      final g = h.wins + h.losses;
-      history += (5 - (userSeason - h.season)) * (g > 0 ? (h.wins / g * 1000).round() / 1000 : 0);
-    }
-    history /= 15;
+    final cache = recruitingCache;
+    final history = cache != null ? (cache.history[s.id] ??= _recentWinning(s)) : _recentWinning(s);
     // recruitInterestInSchool: the backup's share is 20 - starter (40 - starter in schoolInterestInRecruit)
     final mins = _minutesShare(s, r, cap: 35, withRecruits: true, backup: 20);
     final program = (programRating(s) - 15) / 80.0;
@@ -189,10 +289,53 @@ extension Recruiting on League {
     return v / (1.0 + recruitsAtPosition / 50);
   }
 
+  double _recentWinning(School s) {
+    var history = 0.0;
+    for (final h in historyOf(s.id)) {
+      if (userSeason - h.season >= 5) continue;
+      final g = h.wins + h.losses;
+      history += (5 - (userSeason - h.season)) * (g > 0 ? (h.wins / g * 1000).round() / 1000 : 0);
+    }
+    return history / 15;
+  }
+
   /// recruitPureInterest: 30 - recruit's interest - 1.5 x school's interest (lower is a better match).
   double recruitPureInterest(Recruit r, School s) {
-    final atPos = targetedBy(s.id).where((o) => o.positionid == r.positionid && o.id != r.id).length.toDouble();
+    final cache = recruitingCache;
+    final atPos = cache != null
+        ? ((cache.chasing[s.id * 8 + r.positionid] ?? 0) - (!r.isCommitted && target(r, s.id) != null ? 1 : 0))
+              .toDouble()
+        : targetedBy(s.id).where((o) => o.positionid == r.positionid && o.id != r.id).length.toDouble();
     return 30 - recruitInterestInSchool(r, s, recruitsAtPosition: atPos) - 1.5 * schoolInterestInRecruit(r, s);
+  }
+
+  /// How much each recruit likes the user's school, 0-100 (recruitPureInterest turned around: 30 − his
+  /// interest − 1.5 × the school's, lower is better), for the recruiting list's Interest sort. The
+  /// user's targets by position are counted once for the whole list.
+  Map<int, int> userInterestScores(Iterable<Recruit> list) {
+    final me = userSchool;
+    final mine = targetedBy(me.id);
+    final mineIds = {for (final r in mine) r.id};
+    final atPos = <int, int>{};
+    for (final r in mine) {
+      atPos[r.positionid] = (atPos[r.positionid] ?? 0) + 1;
+    }
+    return {
+      for (final r in list)
+        r.id: bind(
+          ((recruitInterestInSchool(
+                        r,
+                        me,
+                        recruitsAtPosition: ((atPos[r.positionid] ?? 0) - (mineIds.contains(r.id) ? 1 : 0)).toDouble(),
+                      ) +
+                      1.5 * schoolInterestInRecruit(r, me)) /
+                  30 *
+                  100)
+              .round(),
+          0,
+          100,
+        ).toInt(),
+    };
   }
 
   /// recruitPrestigeThreshold: the lowest prestige a recruit will consider (15..80).
@@ -216,7 +359,20 @@ extension Recruiting on League {
   /// buildSchoolTargetsv2: every uncommitted recruit picks his best five fits among the schools he would
   /// consider; each of those schools spreads its budget over its targets as weekly quotas (the user's
   /// targets start at 0: the user sets them) and gets an interest bonus.
-  void buildSchoolTargets() {
+  void buildSchoolTargets() => _withCache(_buildSchoolTargets);
+
+  /// Runs [f] with the recruiting cache (built now, dropped after).
+  T _withCache<T>(T Function() f) {
+    if (!League.useRecruitingCache || recruitingCache != null) return f();
+    recruitingCache = RecruitingCache.build(this);
+    try {
+      return f();
+    } finally {
+      recruitingCache = null;
+    }
+  }
+
+  void _buildSchoolTargets() {
     ensureRecruitingClass();
     targets.clear();
     final need = {
@@ -234,7 +390,11 @@ extension Recruiting on League {
 
     for (final r in uncommittedRecruits..sort((a, b) => a.natrank.compareTo(b.natrank))) {
       final candidates = byProgram
-          .where((s) => !(s.prestige < recruitPrestigeThreshold(r) || weight[s.id]![r.positionid]! > 50))
+          .where(
+            (s) =>
+                s.id != r.transferFrom &&
+                !(s.prestige < recruitPrestigeThreshold(r) || weight[s.id]![r.positionid]! > 50),
+          )
           .toList();
       final schoolInt = {
         for (final s in candidates)
@@ -264,17 +424,17 @@ extension Recruiting on League {
     }
 
     final n = uncommittedRecruits.length;
+    int score(School s, Recruit r) {
+      final starter = _positionRoster(s, r.positionid);
+      final best = starter.isEmpty ? 65 : starter.first.overall;
+      final k = n / (r.natrank + 10);
+      return (k * k * (1.0 + (r.overall - best) / 20.0)).floor();
+    }
+
     for (final s in schools) {
       final budget = schoolRecruitingBudget(s);
       final list = targetsOfSchool[s.id]!;
-      int score(Recruit r) {
-        final starter = _positionRoster(s, r.positionid);
-        final best = starter.isEmpty ? 65 : starter.first.overall;
-        final k = n / (r.natrank + 10);
-        return (k * k * (1.0 + (r.overall - best) / 20.0)).floor();
-      }
-
-      final scores = {for (final r in list) r.id: score(r)};
+      final scores = {for (final r in list) r.id: score(s, r)};
       final sum = math.max(scores.values.fold<int>(0, (a, b) => a + b), 1);
       for (final r in list) {
         final quota = s.id == userSchoolId ? 0 : (scores[r.id]! / sum * budget).floor();
@@ -283,8 +443,12 @@ extension Recruiting on League {
         targets.putIfAbsent(r.id, () => []).add(Target(school: s.id, recruit: r.id, quota: quota, bonus: bonus));
       }
     }
-    // LoadingPlayerProgress: the user's budget gets a boost the lower the prestige, capped at 225
-    final boost = math.pow((95 - userSchool.prestige) / 80.0, 3).toDouble();
+    // NIL: the computer schools make their offers (the funds were refilled at retention)
+    if (nilFund.isEmpty) grantNilFunds();
+    allocateNilOffers(targetsOfSchool, score);
+    // LoadingPlayerProgress: the user's budget gets a boost the lower the prestige, capped at 225 (halved
+    // with NIL, which favours the big programs: underdogBoost)
+    final boost = underdogBoost * math.pow((95 - userSchool.prestige) / 80.0, 3).toDouble();
     userBudget = bind((schoolRecruitingBudget(userSchool) * (1.0 + boost)).round(), 0, 225);
   }
 
@@ -307,6 +471,7 @@ extension Recruiting on League {
     final q = bind(quota, 0, available);
     userBudget = available - q;
     t.quota = q;
+    if (q > 0) userRecruited.add(r.id);
   }
 
   // ------------------------------------------------------------------------------ weeks 45-47
@@ -323,9 +488,17 @@ extension Recruiting on League {
   }
 
   /// Scholarship players (grade 2+) plus commits: 13 is full.
-  int scholarshipsUsed(School s, {int? except}) =>
+  int scholarshipsUsed(School s, {int? except}) {
+    final cache = recruitingCache;
+    if (cache == null) return _scholarshipsUsedNow(s, except: except);
+    final r = except == null ? null : cache.byId[except];
+    final counted = r != null && r.committed == s.id && !walkOns.contains(r.id) && !r.isTransfer;
+    return cache.scholarships[s.id]! - (counted ? 1 : 0);
+  }
+
+  int _scholarshipsUsedNow(School s, {int? except}) =>
       rosters[s.id]!.where((p) => p.gradeid > 1 && p.onScholarship == 1).length +
-      recruits.where((r) => r.committed == s.id && r.id != except && !walkOns.contains(r.id)).length;
+      recruits.where((r) => r.committed == s.id && r.id != except && !walkOns.contains(r.id) && !r.isTransfer).length;
 
   /// schoolRecruitDeflator: committed recruits near this recruit's rank make the school less attractive.
   double schoolRecruitDeflator(School s, Recruit r, {bool samePosition = true}) {
@@ -341,24 +514,41 @@ extension Recruiting on League {
 
   /// recruitTargetRating: a school's weight when the recruit decides. [projected] (the original's
   /// `crystal`, used by the recruit page) counts this week's quota and bonus share as if already spent.
-  double recruitTargetRating(Recruit r, Target t, {bool projected = false}) {
+  ///
+  /// [nextWeek] (not in the original): the rating the recruit page will show after Advance - this week's
+  /// quota and bonus spent, then next week's projected the same way (in the last week, when everyone
+  /// decides, it is this week's projection). Shown while the user sets points and NIL, so the shares
+  /// don't jump after advancing.
+  double recruitTargetRating(Recruit r, Target t, {bool projected = false, bool nextWeek = false}) {
     final s = schoolById[t.school]!;
     if (scholarshipsUsed(s, except: r.id) >= 13) return 0;
     final n = _classSize;
     final rank = (n - r.natrank) / n;
+    var phase = _phase;
     var total = t.total.toDouble();
-    if (projected && (t.quota > 0 || t.total > 0)) {
-      final share = t.bonus / _phase;
-      total = t.total + t.quota + (t.total < share ? share : 0);
+    if ((projected || nextWeek) && (t.quota > 0 || t.total > 0 || t.nil > 0)) {
+      double spend(double before, int p) {
+        final share = t.bonus / p;
+        return before + t.quota + (before < share ? share : 0);
+      }
+
+      total = spend(total, phase);
+      if (nextWeek && userWeek < recruitingReviewWeek - 1) {
+        // advanceRecruitingPhase rounds the bonus share it adds
+        final share = t.bonus / phase;
+        total = t.total + t.quota + (t.total < share ? share.round() : 0).toDouble();
+        phase++;
+        total = spend(total, phase);
+      }
     }
-    final points = total / ((_phase * 225 + 60) * pointsScale);
+    final points = total / ((phase * 225 + 60) * pointsScale);
     final interest = (30 - bind(recruitPureInterest(r, s), 1.0, 29.0)) / 30;
-    final boost = s.id == userSchoolId ? 1.0 + math.pow((105 - s.prestige) / 80.0, 3) : 1.0;
+    final boost = s.id == userSchoolId ? 1.0 + underdogBoost * math.pow((105 - s.prestige) / 80.0, 3) : 1.0;
     var v =
         (math.pow(points, recruitWeight - 2) * math.pow(rank, 5) * 100000.0 +
             math.pow(interest, recruitWeight - 2) * math.pow(rank, 2) * 10000.0) *
         boost;
-    v = v / schoolRecruitDeflator(s, r) / schoolRecruitDeflator(s, r, samePosition: false);
+    v = v * nilMultiplier(r, t.nil) / schoolRecruitDeflator(s, r) / schoolRecruitDeflator(s, r, samePosition: false);
     return math.pow(math.max(v, 0), 2).toDouble();
   }
 
@@ -366,7 +556,9 @@ extension Recruiting on League {
   /// last recruiting week an unrecruited prospect goes to a school short at his position.
   School? getCommittedSchool(Recruit r) {
     final live =
-        targetsOf(r).where((t) => t.total > 0 && scholarshipsUsed(schoolById[t.school]!, except: r.id) < 13).toList()
+        targetsOf(r)
+            .where((t) => (t.total > 0 || t.nil > 0) && scholarshipsUsed(schoolById[t.school]!, except: r.id) < 13)
+            .toList()
           ..sort((a, b) => b.total.compareTo(a.total));
     if (live.isNotEmpty) {
       final userInvolved = live.any((t) => t.school == userSchoolId);
@@ -386,18 +578,23 @@ extension Recruiting on League {
       }
       if (userInvolved) {
         final from = '${r.position} ${r.name} from ${r.highSchool} (${_state(r)})';
+        final deal = target(r, userSchoolId)?.nil ?? 0;
         _recruitNews(
-          pick.id == userSchoolId ? '$from committed to your school.' : 'Target $from committed to ${pick.school}.',
+          pick.id == userSchoolId
+              ? '$from committed to your school${deal > 0 ? ' (NIL deal: ${nilMoney(deal)})' : ''}.'
+              : 'Target $from committed to ${pick.school}.',
           r,
         );
       }
       return pick;
     }
-    if (userWeek == recruitingReviewWeek - 1) {
+    if (userWeek == recruitingReviewWeek - 1 && !r.isTransfer) {
+      final cache = recruitingCache;
       final short = schools.where((s) {
-        final have =
-            rosters[s.id]!.where((p) => p.positionid == r.positionid).length +
-            recruits.where((c) => c.committed == s.id && c.positionid == r.positionid).length;
+        final have = cache != null
+            ? (cache.have[s.id * 8 + r.positionid] ?? 0)
+            : rosters[s.id]!.where((p) => p.positionid == r.positionid).length +
+                  recruits.where((c) => c.committed == s.id && c.positionid == r.positionid && !c.isTransfer).length;
         // ...and still has a scholarship to give (otherwise the class can push a roster past 13)
         return have < 2 && scholarshipsUsed(s, except: r.id) < 13;
       }).toList();
@@ -527,9 +724,17 @@ extension Recruiting on League {
   void _commit(Recruit r, School s, {bool walkOn = false}) {
     r.committed = s.id;
     if (walkOn) walkOns.add(r.id);
-    r.jersey = recruitJersey(r, s);
-    final player = recruitToPlayer(r, s, walkOn: walkOn);
-    rosters[s.id]!.add(player);
+    final Player player;
+    if (r.isTransfer) {
+      // a transfer: the player himself joins (league/transfers.dart)
+      player = joinFromPortal(r, s);
+    } else {
+      r.jersey = recruitJersey(r, s);
+      player = recruitToPlayer(r, s, walkOn: walkOn);
+      rosters[s.id]!.add(player);
+    }
+    recruitingCache?.committed(this, r, s, walkOn: walkOn);
+    if (!walkOn) payNil(r, s, player.id);
     final story = pendingRecruitNews.remove(r.id);
     if (story != null) {
       news.add(NewsStory(season: userSeason, week: userWeek, story: story, link: player.id, linktype: 'Player'));
@@ -563,7 +768,9 @@ extension Recruiting on League {
   }
 
   /// LoadingRecruitingAdvance: one recruiting week.
-  void advanceRecruitingWeek() {
+  void advanceRecruitingWeek() => _withCache(_advanceRecruitingWeek);
+
+  void _advanceRecruitingWeek() {
     advanceRecruitingPhase();
     recruitingUpdate();
     if (userWeek == recruitingReviewWeek - 1) userBudget = 0;
@@ -578,9 +785,9 @@ extension Recruiting on League {
       for (var pos = 1; pos <= 5; pos++) {
         var have =
             rosters[s.id]!.where((p) => p.positionid == pos && p.gradeid > 1).length +
-            recruits.where((r) => r.committed == s.id && r.positionid == pos).length;
+            recruits.where((r) => r.committed == s.id && r.positionid == pos && !r.isTransfer).length;
         while (have < 2) {
-          final pool = uncommittedRecruits.where((r) => r.positionid == pos).toList()
+          final pool = uncommittedRecruits.where((r) => r.positionid == pos && !r.isTransfer).toList()
             ..sort((a, b) => a.natrank.compareTo(b.natrank));
           final Recruit r;
           if (pool.isNotEmpty) {
@@ -604,15 +811,29 @@ extension Recruiting on League {
     }
   }
 
-  /// A stand-in for schoolRecruitingClassRating (whose formula is only partly recovered): the summed
-  /// composites of the school's commits.
-  double recruitingClassRating(int school) =>
-      committedTo(school).fold<double>(0, (a, r) => a + RecruitFactory.recruitComposite(r));
+  /// Class rating (schoolRecruitingClassRating is only partly recovered; the earlier stand-in summed the
+  /// composites, which ranked nine 0-3 star commits level with four 5-stars). Like the recruiting sites'
+  /// team score: commits best first, each worth points by stars (5★ 100, 4★ 70, 3★ 40, 2★ 20, 1★ 10,
+  /// none 5, plus 10 x composite), weighted by a bell curve over his place in the class
+  /// (exp(−i² / 2·3.5²): the 4th counts 69%, the 8th 13%). Walk-ons don't count.
+  double recruitingClassRating(int school) {
+    const points = [5, 10, 20, 40, 70, 100];
+    final commits = committedTo(school).where((r) => !walkOns.contains(r.id)).toList()
+      ..sort((a, b) => RecruitFactory.recruitComposite(b).compareTo(RecruitFactory.recruitComposite(a)));
+    var score = 0.0;
+    for (var i = 0; i < commits.length; i++) {
+      final r = commits[i];
+      final value = points[RecruitFactory.recruitStars(r)] + 10 * RecruitFactory.recruitComposite(r);
+      score += value * math.exp(-(i * i) / (2 * 3.5 * 3.5));
+    }
+    return score;
+  }
 
   /// coachRecruitingUpdate (week 48 -> 49): computer coaches' recruiting moves with how the class ranked
   /// against the school's prestige rank (weighted by win %, 1 - win % when negative), minus age over 70,
   /// plus 3 for a top-5 class.
   void coachRecruitingUpdate() {
+    returnUnsignedTransfers();
     signWalkOns();
     final byClass = [...schools]..sort((a, b) => recruitingClassRating(b.id).compareTo(recruitingClassRating(a.id)));
     final byPrestige = [...schools]..sort((a, b) => b.prestige.compareTo(a.prestige));

@@ -112,7 +112,44 @@ extension Carousel on League {
     return last.length > 1 && last.every((h) => h.round == 0) && conferencePrestige(schoolById[c.schoolid]!) >= 50;
   }
 
-  /// coachFireRating: results against expectations; -100 a season on the hot seat.
+  /// The coach's record against his school's rivals (the conference arch rival and the national rival)
+  /// over his tenure there (not in the original, which ignored rivalry games).
+  ({int wins, int losses}) rivalryRecord(Coach c) {
+    if (c.schoolid < 0) return (wins: 0, losses: 0);
+    final s = schoolById[c.schoolid]!;
+    final rivals = {s.conferenceRival, s.nationalRival}..removeWhere((id) => id < 0 || id == s.id);
+    if (rivals.isEmpty) return (wins: 0, losses: 0);
+    final seasons = {
+      for (final h in historyOf(s.id))
+        if (h.coach == c.id) h.season,
+      userSeason,
+    };
+    var w = 0, l = 0;
+    for (final g in gamesOf(s.id)) {
+      if (!seasons.contains(g.season)) continue;
+      final opp = g.home.id == s.id ? g.away.id : g.home.id;
+      if (!rivals.contains(opp)) continue;
+      g.wonBy(s.id) ? w++ : l++;
+    }
+    return (wins: w, losses: l);
+  }
+
+  /// Rivalry pressure on the fire rating: 25 a net loss to the rivals over the tenure, at most ±250.
+  int rivalryPressure(Coach c) {
+    final r = rivalryRecord(c);
+    return bind((r.wins - r.losses) * 25, -250, 250).toInt();
+  }
+
+  /// Three+ years in and 25% or less of 6+ rivalry games won (a 25-win season excuses it).
+  bool coachLosingRivalry(Coach c) {
+    if (c.schoolid < 0 || c.schoolExperience < 3) return false;
+    final r = rivalryRecord(c);
+    final g = r.wins + r.losses;
+    return g >= 6 && r.wins * 4 <= g && schoolById[c.schoolid]!.ssnw < 25;
+  }
+
+  /// coachFireRating: results against expectations; -100 a season on the hot seat; plus the rivalry
+  /// pressure (not in the original).
   int coachFireRating(Coach c) {
     if (c.schoolid < 0) return 0;
     final s = schoolById[c.schoolid]!;
@@ -123,7 +160,8 @@ extension Carousel on League {
         (s.initialNationalRanking - s.nationalRanking) * 150 / (ip + 50) +
         (s.initialConferenceRanking - s.conferenceRanking) * 100 / (ip + 50) +
         (s.prestige - ip) * 20 +
-        10 * coachMomentum(c);
+        10 * coachMomentum(c) +
+        rivalryPressure(c);
     return (v - 100 * (c.hotseat ? 1 : 0)) ~/ 1;
   }
 
@@ -134,7 +172,9 @@ extension Carousel on League {
     if (c.schoolid < 0) return false;
     if (_inTournament(c.schoolid) || coachImprovement(c)) return false;
     final s = schoolById[c.schoolid]!;
-    if (coachFireRating(c) > -100 && !coachStagnation(c) && !coachTournamentMiss(c)) return false;
+    if (coachFireRating(c) > -100 && !coachStagnation(c) && !coachTournamentMiss(c) && !coachLosingRivalry(c)) {
+      return false;
+    }
     final momentum = coachMomentum(c) / math.max(c.schoolExperience, 1);
     return momentum < 0.5 && c.schoolExperience > 2 && c.hotseat && s.conferenceRanking >= 8 && s.ssnw < 20;
   }
@@ -142,7 +182,7 @@ extension Carousel on League {
   /// coachHotSeated.
   bool coachHotSeated(Coach c) {
     if (c.schoolid < 0 || coachImprovement(c)) return false;
-    if (coachStagnation(c) || coachTournamentMiss(c)) return true;
+    if (coachStagnation(c) || coachTournamentMiss(c) || coachLosingRivalry(c)) return true;
     final s = schoolById[c.schoolid]!;
     if (coachFireRating(c) > -100) return false;
     if (c.schoolExperience <= 1 && c.hotseat) return false;
@@ -209,11 +249,13 @@ extension Carousel on League {
 
   /// biasHireRating: + 15 for the school's home state, + 10 for a pipeline state, + (current school
   /// prestige - this school's prestige) / 5.
-  double biasHireRating(Coach c, School target) {
+  double biasHireRating(Coach c, School target) => _biasHireRating(c, target, coachHireRating(c));
+
+  double _biasHireRating(Coach c, School target, double rating) {
     final home = c.schoolid >= 0 ? schoolById[c.schoolid]!.homeState : '';
     final pipes = c.schoolid >= 0 ? schoolById[c.schoolid]!.pipelineStates : const <String>[];
     final from = c.schoolid >= 0 ? schoolById[c.schoolid]!.prestige : 30;
-    return coachHireRating(c) +
+    return rating +
         (target.homeState == home ? 15 : 0) +
         (pipes.contains(target.homeState) ? 10 : 0) +
         (from - target.prestige) / 5.0;
@@ -275,6 +317,11 @@ extension Carousel on League {
     final week = carousel!;
     final firedIds = week.fired.toSet();
     final raw = <int, int>{};
+    // Only the number of candidates ahead of the user matters. Compute each coach's expensive
+    // career rating once, rather than recalculating it inside a sort for every vacancy.
+    final ratings = <int, double>{};
+    double rating(Coach c, School target) =>
+        _biasHireRating(c, target, ratings.putIfAbsent(c.id, () => coachHireRating(c)));
     for (final id in week.vacancies) {
       final target = schoolById[id]!;
       if (id == userSchoolId && !week.userFired) continue;
@@ -285,9 +332,9 @@ extension Carousel on League {
       final pool = [
         for (final c in coaches)
           if (_wouldMove(c, target, firedIds)) c,
-      ]..sort((a, b) => biasHireRating(b, target).compareTo(biasHireRating(a, target)));
-      final mine = biasHireRating(userCoach, target);
-      final rank = math.min(pool.where((c) => biasHireRating(c, target) > mine).length, 10);
+      ];
+      final mine = rating(userCoach, target);
+      final rank = math.min(pool.where((c) => rating(c, target) > mine).length, 10);
       var p = ((10 - rank) * (10 - rank) * (10 - rank) * (10 - rank) / 100).round();
       final me = userSchool;
       if (me.prestige + 15 > target.prestige) p += me.prestige - target.prestige;
@@ -306,6 +353,7 @@ extension Carousel on League {
   /// universe, without a job until he accepts an offer in the carousel.
   void retireUser(UserCoachSetup setup) {
     final week = carousel!;
+    userUpgradeSpent.clear(); // the points were the old coach's
     final old = userCoach..userCoach = 0;
     if (!week.retired.contains(old.id)) week.retired.add(old.id);
     week.fired.remove(old.id);
@@ -327,6 +375,9 @@ extension Carousel on League {
       ..tournamentAppearances = 0
       ..finalFours = 0;
     coaches.add(c);
+    userCoachIds
+      ..add(old.id)
+      ..add(c.id);
     week
       ..userFired = true
       ..newCoach = true
@@ -425,6 +476,18 @@ extension Carousel on League {
     for (final id in week.hotSeat) {
       byId[id]?.hotseat = true;
     }
+    // the user hears when the rivalry is what put him there
+    final me = userCoach;
+    if (week.hotSeat.contains(me.id) && me.schoolid >= 0 && coachLosingRivalry(me)) {
+      final r = rivalryRecord(me);
+      final school = schoolById[me.schoolid]!;
+      final rival = schoolById[school.conferenceRival]?.school ?? 'your rivals';
+      _news(
+        "You're on the hot seat at ${school.school}: boosters are restless about a ${r.wins}-${r.losses} record "
+        'against $rival and the other rivals.',
+        me.id,
+      );
+    }
     for (final id in week.coolSeat) {
       byId[id]?.hotseat = false;
     }
@@ -445,7 +508,10 @@ extension Carousel on League {
       final pool = [
         for (final c in coaches)
           if (_wouldMove(c, target, firedIds) && c.schoolid != target.id) c,
-      ]..sort((a, b) => biasHireRating(b, target).compareTo(biasHireRating(a, target)));
+      ];
+      // Rebuild after each hire: a coach's school, tenure and firing status can change.
+      final ratings = {for (final c in pool) c.id: biasHireRating(c, target)};
+      pool.sort((a, b) => ratings[b.id]!.compareTo(ratings[a.id]!));
       if (pool.isNotEmpty) {
         final c = pool.first;
         final wasFired = firedIds.remove(c.id);

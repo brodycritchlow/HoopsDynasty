@@ -1,6 +1,9 @@
 import 'dart:convert';
 import 'dart:io';
 import 'dart:isolate';
+import 'dart:typed_data';
+
+import '../util/app_log.dart';
 
 import '../data/game_data.dart';
 import 'league.dart';
@@ -141,9 +144,15 @@ class SaveStore {
     // The map is built here (it reads the live league). Archived games and former players come
     // pre-encoded from per-item caches, so this part stays the same size however long the dynasty runs;
     // encoding, splicing and compressing run in a background isolate so the UI doesn't stutter.
+    final sw = Stopwatch()..start();
     final parts = leagueSaveParts(l);
     final bytes = await _encode(parts.rest, parts.games, parts.formerPlayers);
     await _atomicWrite(_data(d, id), bytes);
+    appLog.step(
+      'Saved slot $id: ${(bytes.length / 1024 / 1024).toStringAsFixed(1)} MB compressed '
+      '(${((parts.games.length + parts.formerPlayers.length) / 1024 / 1024).toStringAsFixed(0)} MB of games) '
+      'in ${sw.elapsedMilliseconds} ms',
+    );
     await _atomicWrite(_meta(d, id), utf8.encode(jsonEncode(meta.toJson())));
     return meta;
   }
@@ -173,7 +182,32 @@ class SaveStore {
 }
 
 // Top-level so the isolate closures capture only their argument, not the league or the store.
-Future<List<int>> _encode(Map<String, dynamic> rest, String games, String formerPlayers) =>
-    Isolate.run(() => gzip.encode(utf8.encode(spliceSave(jsonEncode(rest), games, formerPlayers))));
-Future<Map<String, dynamic>> _decode(List<int> raw) =>
-    Isolate.run(() => jsonDecode(utf8.decode(gzip.decode(raw))) as Map<String, dynamic>);
+Future<List<int>> _encode(Map<String, dynamic> rest, String games, String formerPlayers) => Isolate.run(() {
+  // Stream into gzip in small chunks. Building one giant JSON string and its UTF-8 copy at once
+  // caused large memory spikes when saving decades of games, even in a background isolate.
+  final bytes = BytesBuilder(copy: false);
+  final compressed = gzip.encoder.startChunkedConversion(ByteConversionSink.withCallback(bytes.add));
+  final sink = utf8.encoder.startChunkedConversion(compressed);
+  void write(String value, [int? end]) {
+    final length = end ?? value.length;
+    const chunkSize = 64 * 1024;
+    for (var start = 0; start < length; start += chunkSize) {
+      sink.addSlice(value, start, start + chunkSize < length ? start + chunkSize : length, false);
+    }
+  }
+
+  final header = jsonEncode(rest);
+  write(header, header.length - 1);
+  write(',"games":');
+  write(games);
+  write(',"formerPlayers":');
+  write(formerPlayers);
+  write('}');
+  sink.close();
+  return bytes.takeBytes();
+});
+Future<Map<String, dynamic>> _decode(List<int> raw) => Isolate.run(
+  () async =>
+      await Stream.value(raw).transform(gzip.decoder).transform(utf8.decoder).transform(json.decoder).single
+          as Map<String, dynamic>,
+);

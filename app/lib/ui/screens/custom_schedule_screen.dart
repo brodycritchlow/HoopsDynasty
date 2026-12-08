@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../league/nil.dart';
 import '../../league/offseason.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -12,7 +13,9 @@ import 'loading_sim_screen.dart';
 const customScheduleWeeks = 14;
 
 /// CustomSchedule (week 49): pick next season's non-conference opponent for each week (search by
-/// name), then Continue starts the season (LoadingNewSeason "Commencing Classes...").
+/// name), then Continue starts the season (LoadingNewSeason "Commencing Classes..."). Not in the
+/// original: each week's venue can be switched, and a game against a much weaker or stronger school is
+/// a buy game (league/nil.dart) whose guarantee settles in next offseason's NIL fund.
 class CustomScheduleScreen extends StatefulWidget {
   const CustomScheduleScreen({super.key});
 
@@ -23,6 +26,9 @@ class CustomScheduleScreen extends StatefulWidget {
 class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
   List<School>? _initial;
   List<School> get _picks => _initial!;
+
+  /// Whether the user hosts each week (the original: the odd weeks, 0-based).
+  final List<bool> _home = [for (var i = 0; i < customScheduleWeeks; i++) i.isOdd];
 
   @override
   void didChangeDependencies() {
@@ -67,7 +73,7 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
         builder: (_) => LoadingSimScreen(
           title: 'Commencing Classes...',
           work: () async {
-            league.newSeason(custom: _picks);
+            league.newSeason(custom: _picks, customHome: _home);
             await app.save();
           },
         ),
@@ -78,17 +84,32 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
     nav.popUntil((r) => r.isFirst);
   }
 
+  /// The guarantee for week [i]: negative when the user pays (hosting a much weaker school), positive
+  /// when the user is paid (visiting a much stronger one), null when it is not a buy game.
+  int? _guarantee(int i) {
+    final league = context.app.league!;
+    final me = league.userSchool;
+    final opp = _picks[i];
+    if (_home[i] && league.isBuyGame(me, opp)) return -league.buyGuarantee(me, opp);
+    if (!_home[i] && league.isBuyGame(opp, me)) return league.buyGuarantee(opp, me);
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
     final app = context.app;
     final style = context.style;
     final original = style.mode == UiMode.original;
+    final net = [for (var i = 0; i < _picks.length; i++) _guarantee(i) ?? 0].fold<int>(0, (a, b) => a + b);
+    final homeCount = _home.where((h) => h).length;
     return TutorialOverlay(
       show: !app.tutorialSeen('customSchedule'),
       title: 'Build your schedule',
       body:
           'Choose the non-conference opponent for each of the first 14 weeks of next season. Tap a week to '
-          'pick a different school. Conference games and the rivalry game are scheduled for you.',
+          'pick a different school, and Home / Away to switch the venue. A program of prestige 60+ '
+          'hosting a school 20+ below it is a buy game: the host pays the visitor a guarantee from its '
+          'NIL fund. Visiting such a program pays you; hosting one costs you. Conference games and the rivalry game are scheduled for you.',
       onOk: () => app.markTutorialSeen('customSchedule'),
       child: PopScope(
         canPop: false,
@@ -105,6 +126,31 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
           body: ListView(
             padding: const EdgeInsets.only(bottom: 96),
             children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 12, 20, 4),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '$homeCount home · ${_picks.length - homeCount} away',
+                        style: style.plain(color: style.greyText, size: 15),
+                      ),
+                    ),
+                    Text('Buy games: ', style: style.plain(color: style.greyText, size: 15)),
+                    Text(
+                      '${net > 0 ? '+' : ''}${nilMoney(net)}',
+                      style: style.bold(
+                        size: 15,
+                        color: net < 0
+                            ? Colors.red
+                            : net > 0
+                            ? Colors.green
+                            : null,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               style.section(
                 children: [
                   for (var i = 0; i < _picks.length; i++)
@@ -119,7 +165,7 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
                           const SizedBox(width: 8),
                           Flexible(
                             child: Text(
-                              '${i.isEven ? '@ ' : 'vs '}${_picks[i].school}',
+                              '${_home[i] ? 'vs ' : '@ '}${_picks[i].school}',
                               overflow: TextOverflow.ellipsis,
                               style: style.bold(size: 16),
                             ),
@@ -128,12 +174,25 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
                       ),
                       subtitle: Padding(
                         padding: const EdgeInsets.only(left: 38),
-                        child: Text(
-                          '${_picks[i].conference} · Prestige ${_picks[i].prestige}',
-                          style: style.plain(size: 13),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              '${_picks[i].conference} · Prestige ${_picks[i].prestige}',
+                              style: style.plain(size: 13),
+                            ),
+                            if (_guarantee(i) case final g?)
+                              Text(
+                                g < 0 ? 'Buy game: you pay ${nilMoney(-g)}' : 'Paid road game: you earn ${nilMoney(g)}',
+                                style: style.bold(size: 13, color: g < 0 ? Colors.red : Colors.green),
+                              ),
+                          ],
                         ),
                       ),
-                      trailing: const Icon(Icons.edit),
+                      trailing: TextButton(
+                        onPressed: () => setState(() => _home[i] = !_home[i]),
+                        child: Text(_home[i] ? 'Home' : 'Away', style: style.bold(size: 15)),
+                      ),
                       onTap: () => _choose(i),
                     ),
                 ],

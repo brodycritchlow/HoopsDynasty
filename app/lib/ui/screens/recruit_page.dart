@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../create/recruit_create.dart';
 import '../../league/league.dart';
+import '../../league/nil.dart';
 import '../../league/recruiting.dart';
 import '../../model/recruit.dart';
 import '../../model/school.dart';
@@ -48,7 +49,7 @@ String ratingDisplay(int v, {bool overall = false}) {
 }
 
 /// star1..star5 (functions/player.dart): composite thresholds for the five stars.
-const starThresholds = [0.53, 0.59, 0.64, 0.71, 0.78];
+const starThresholds = RecruitFactory.starThresholds;
 
 /// The recruit's stars: filled up to the last threshold his composite reaches, outlined after.
 class RecruitStars extends StatelessWidget {
@@ -69,9 +70,23 @@ class RecruitStars extends StatelessWidget {
   }
 }
 
-/// A recruit's avatar: his high school's jersey until he commits, then his new school's colours.
+/// His hometown: the high school's city, a transfer's own hometown.
+String recruitHometown(League league, Recruit r) {
+  final p = r.isTransfer ? league.portalPlayers[r.transferPlayer] : null;
+  if (p != null) return '${p.hometown}, ${p.homestate}';
+  final hs = league.data.highSchoolList[r.highSchoolId];
+  return '${hs['city']}, ${hs['state']}';
+}
+
+/// A recruit's name; transfers are marked (TR).
+String recruitName(Recruit r) => r.isTransfer ? '${r.name} (TR)' : r.name;
+
+/// A recruit's avatar: his high school's jersey (a transfer: his old school's) until he commits, then his
+/// new school's colours.
 Widget recruitAvatar(League league, Recruit r, {double scale = 1.0, Color? background}) {
-  final school = r.isCommitted ? league.schoolById[r.committed] : null;
+  final school = r.isCommitted
+      ? league.schoolById[r.committed]
+      : (r.isTransfer ? league.schoolById[r.transferFrom] : null);
   return school == null
       ? PlayerAvatar.recruit(
           appearance: r.appearance,
@@ -88,11 +103,12 @@ String recruitHeight(Recruit r) {
   return inches > 0 ? "${inches ~/ 12}'${inches % 12}" : r.height;
 }
 
-/// Each recruiting school's share of the recruit's interest (his target ratings), highest first.
+/// Each recruiting school's share of the recruit's interest (his target ratings), highest first: as it
+/// will stand after Advance with the points and NIL set now (they update as the user changes them).
 List<(School, double)> recruitSchoolShares(League league, Recruit r) {
   final suitors = [...league.targetsOf(r)];
   final ratings = {
-    for (final t in suitors) t.school: league.recruitTargetRating(r, t, projected: true).clamp(0, double.infinity),
+    for (final t in suitors) t.school: league.recruitTargetRating(r, t, nextWeek: true).clamp(0, double.infinity),
   };
   final sum = ratings.values.fold<double>(0, (a, b) => a + b);
   final out = [for (final t in suitors) (league.schoolById[t.school]!, sum == 0 ? 0.0 : ratings[t.school]! * 100 / sum)]
@@ -113,7 +129,6 @@ void openRecruit(BuildContext context, Recruit r, {VoidCallback? onChanged}) => 
 void showRecruitSheet(BuildContext context, Recruit r, {VoidCallback? onChanged}) {
   final style = context.style;
   final league = context.app.league!;
-  final hs = league.data.highSchoolList[r.highSchoolId];
   final archetype = league.data.positionArchetypes[r.positionid]!.keys.elementAt(r.archetype);
   final top = recruitSchoolShares(league, r).take(3).toList();
   Widget cell(String label, String value) => Expanded(
@@ -145,7 +160,7 @@ void showRecruitSheet(BuildContext context, Recruit r, {VoidCallback? onChanged}
             child: ListTile(
               contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
               leading: recruitAvatar(league, r, scale: 1.1, background: Colors.white),
-              title: Text(r.name, style: style.bold(size: 18, color: Colors.white)),
+              title: Text(recruitName(r), style: style.bold(size: 18, color: Colors.white)),
               trailing: const Icon(Icons.arrow_forward, color: Colors.white, size: 30),
               onTap: () {
                 Navigator.of(ctx).pop();
@@ -158,8 +173,8 @@ void showRecruitSheet(BuildContext context, Recruit r, {VoidCallback? onChanged}
             child: Column(
               children: [
                 line([
-                  cell('High School', r.highSchool),
-                  cell('Hometown', '${hs['city']}, ${hs['state']}'),
+                  cell(r.isTransfer ? 'Transfer From' : 'High School', r.highSchool),
+                  cell('Hometown', recruitHometown(league, r)),
                   cell('Archetype', archetype),
                 ]),
                 line([
@@ -233,7 +248,7 @@ class RecruitPage extends StatelessWidget {
           foregroundColor: style.greyText,
           centerTitle: true,
           toolbarHeight: 64,
-          title: Text(r.name, style: style.plain(color: style.textColor, size: 22)),
+          title: Text(recruitName(r), style: style.plain(color: style.textColor, size: 22)),
           shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(bottom: Radius.circular(12))),
           bottom: PreferredSize(
             preferredSize: const Size.fromHeight(240),
@@ -323,6 +338,9 @@ class _OverviewState extends State<_Overview> {
   /// under this page) is updated once, when the drag ends.
   int? _drag;
 
+  /// The NIL slider's value while dragging (thousands of dollars).
+  int? _nilDrag;
+
   @override
   Widget build(BuildContext context) {
     final style = context.style;
@@ -337,6 +355,20 @@ class _OverviewState extends State<_Overview> {
     final canRecruit = league.inRecruiting && !r.isCommitted;
     final hs = league.data.highSchoolList[r.highSchoolId];
     final archetype = league.data.positionArchetypes[r.positionid]!.keys.elementAt(r.archetype);
+    final nilSaved = mine?.nil ?? 0;
+    final nilMax = league.userNilMax(r);
+    final nilOffer = _nilDrag ?? nilSaved;
+    final nilSteps = nilMax ~/ 5;
+    void setNil(int v) {
+      setState(() {
+        _nilDrag = null;
+        league.setUserNil(r, v);
+      });
+      widget.onChanged?.call();
+      app.save();
+    }
+
+    final deal = r.isCommitted && r.committed == league.userSchoolId ? (mine?.nil ?? 0) : 0;
     void setQuota(int v) {
       setState(() {
         _drag = null;
@@ -353,7 +385,7 @@ class _OverviewState extends State<_Overview> {
           context,
           ListTile(
             leading: recruitAvatar(league, r, scale: 1.2),
-            title: Text(r.name, style: style.bold(size: 18)),
+            title: Text(recruitName(r), style: style.bold(size: 18)),
             trailing: RecruitStars(r),
           ),
         ),
@@ -363,7 +395,12 @@ class _OverviewState extends State<_Overview> {
             ListTile(
               leading: SchoolAvatar(league.schoolById[r.committed]!),
               title: Text('Committed', style: style.bold(size: 16)),
-              subtitle: Text(league.schoolById[r.committed]!.school, style: style.plain(size: 14)),
+              subtitle: Text(
+                deal > 0
+                    ? '${league.schoolById[r.committed]!.school} · NIL deal ${nilMoney(deal)}'
+                    : league.schoolById[r.committed]!.school,
+                style: style.plain(size: 14),
+              ),
               onTap: () => openSchool(context, league.schoolById[r.committed]!),
             ),
           ),
@@ -419,13 +456,64 @@ class _OverviewState extends State<_Overview> {
               ),
             ),
           ),
+        if (canRecruit)
+          _card(
+            context,
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      SizedBox(
+                        width: 80,
+                        child: Text(nilMoney(nilOffer), style: style.bold(size: 20, color: OriginalStyle.cdPrimary)),
+                      ),
+                      Expanded(
+                        child: Slider(
+                          value: nilOffer.toDouble().clamp(0, nilMax.toDouble()),
+                          max: nilMax <= 0 ? 1 : nilMax.toDouble(),
+                          divisions: nilSteps <= 0 ? 1 : nilSteps,
+                          onChanged: nilMax <= 0 ? null : (v) => setState(() => _nilDrag = v.round()),
+                          onChangeEnd: nilMax <= 0 ? null : (v) => setNil(v.round()),
+                        ),
+                      ),
+                    ],
+                  ),
+                  Text.rich(
+                    TextSpan(
+                      style: style.plain(color: style.greyText, size: 15),
+                      children: [
+                        const TextSpan(text: 'NIL Offer   Value: '),
+                        TextSpan(text: nilMoney(league.nilValue(r)), style: style.bold(size: 15)),
+                        const TextSpan(text: '   Left: '),
+                        TextSpan(
+                          text: nilMoney(league.userNilAvailable + nilSaved - nilOffer),
+                          style: style.bold(size: 15),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Text(
+                      'Paid from your NIL fund only if he commits.',
+                      style: style.plain(color: style.greyText, size: 13),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
         _card(
           context,
           title: 'Information',
           Column(
             children: [
-              style.statRow('School', r.highSchool),
-              style.statRow('Hometown', '${hs['city']}, ${hs['state']}'),
+              style.statRow(r.isTransfer ? 'Transferring From' : 'School', r.highSchool),
+              if (r.isTransfer && league.portalPlayers[r.transferPlayer] != null)
+                style.statRow('Class', league.portalPlayers[r.transferPlayer]!.grade),
+              style.statRow('Hometown', recruitHometown(league, r)),
               style.statRow('Position', r.position),
               style.statRow('Archetype', archetype),
             ],

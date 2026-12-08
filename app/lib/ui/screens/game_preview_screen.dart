@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../create/schedule_create.dart';
 import '../../league/league.dart';
+import '../../league/selection.dart';
 import '../../league/prediction.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -191,7 +192,7 @@ class GamePreviewScreen extends StatelessWidget {
                           '${g.result.winner.school} won ${scoreLine(g, g.result.winner.id)}',
                           style: style.plain(color: style.textColor, size: 14),
                         ),
-                        subtitle: Text(weekName(g.week), style: style.plain(size: 12)),
+                        subtitle: Text(league.playedWeekName(g), style: style.plain(size: 12)),
                         onTap: () => openGame(context, g),
                       ),
                   ],
@@ -279,7 +280,7 @@ void showSchoolSheet(BuildContext context, School s) {
   final nextOpp = next == null ? null : (next.home.id == s.id ? next.away : next.home);
   final games = s.ssnw + s.ssnl;
   final pg = league.teamPreview(s);
-  final seed = league.schoolSeed(s);
+  final seed = league.seedLabel(s);
   Widget cell(String label, String value) => Expanded(
     child: Column(
       children: [
@@ -348,7 +349,7 @@ void showSchoolSheet(BuildContext context, School s) {
                   cell('Offense', '${s.offense}'),
                   cell('Defense', '${s.defense}'),
                   cell('Prestige', '${s.prestige}'),
-                  cell('Seed', seed == null ? 'N/A' : '$seed'),
+                  cell('Seed', seed),
                 ]),
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 10),

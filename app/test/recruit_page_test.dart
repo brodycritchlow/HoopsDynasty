@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/nil.dart';
 import 'package:campus_dynasty/league/offseason.dart';
 import 'package:campus_dynasty/league/recruiting.dart';
 import 'package:campus_dynasty/main.dart';
@@ -70,7 +71,8 @@ void main() {
     nav.push(MaterialPageRoute<void>(builder: (_) => RecruitPage(recruit: r)));
     await settle(tester);
     expect(find.textContaining('Budget: ${l.userBudget}', findRichText: true), findsOneWidget);
-    expect(find.byType(Slider), findsOneWidget);
+    expect(find.byType(Slider), findsNWidgets(2)); // recruiting points and the NIL offer
+    expect(find.textContaining('Value: ${nilMoney(l.nilValue(r))}', findRichText: true), findsOneWidget);
     await tester.tap(find.widgetWithText(Tab, 'Ratings'));
     await settle(tester);
     expect(find.text(ratingDisplay(r.pot)), findsWidgets);
@@ -104,9 +106,9 @@ void main() {
     await settle(tester);
     expect(find.text('Scholarships'), findsOneWidget);
     final first = (l.uncommittedRecruits.toList()..sort((a, b) => a.natrank.compareTo(b.natrank))).first;
-    await tester.tap(find.text(first.name).first);
+    await tester.tap(find.text(recruitName(first)).first);
     await settle(tester);
-    expect(find.text('High School'), findsOneWidget);
+    expect(find.text(first.isTransfer ? 'Transfer From' : 'High School'), findsOneWidget);
     expect(find.text('1st'), findsOneWidget);
     await tester.tap(find.byIcon(Icons.arrow_forward).last);
     await settle(tester);
@@ -118,5 +120,44 @@ void main() {
     expect(find.textContaining('Matching Recruits: ', findRichText: true), findsOneWidget);
     await tester.tap(find.text('Done'));
     await settle(tester);
+  });
+
+  testWidgets('Recruiting: Sort by interest, chance, overall, potential', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    Future<void> sortBy(String label) async {
+      await tester.tap(find.byTooltip('Sort'));
+      await settle(tester);
+      await tester.tap(find.text(label).last);
+      await settle(tester);
+    }
+
+    await sortBy('Interest in You');
+    final values = [
+      for (final w in tester.widgetList<Text>(find.textContaining(RegExp(r'^Int\. \d+$'))))
+        int.parse(w.data!.substring(5)),
+    ];
+    expect(values.length, greaterThan(3));
+    for (var i = 1; i < values.length; i++) {
+      expect(values[i], lessThanOrEqualTo(values[i - 1]), reason: 'interest sorted high to low');
+    }
+    await sortBy('Your Chance');
+    expect(find.textContaining('%'), findsWidgets);
+    await sortBy('Overall');
+    expect(find.textContaining('OVR '), findsWidgets);
+    await sortBy('Potential');
+    expect(find.textContaining('POT '), findsWidgets);
+    await sortBy('Rank');
+    expect(find.textContaining(RegExp(r'^\d+ \(\d+\)$')), findsWidgets);
   });
 }

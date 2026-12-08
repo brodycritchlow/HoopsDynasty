@@ -50,6 +50,7 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
   @override
   void dispose() {
     _timer?.cancel();
+    if (widget.live) widget.game.result.releaseLiveSnapshots();
     super.dispose();
   }
 
@@ -168,7 +169,9 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
   // ------------------------------------------------------------------------------------- score
 
   Widget _scoreTile(AppStyle style) {
-    final e = _current;
+    final e = _finished ? null : _current;
+    final homeScore = e?.homeScore ?? widget.game.result.homeScore;
+    final awayScore = e?.awayScore ?? widget.game.result.awayScore;
     final String status;
     if (_finished) {
       final ot = widget.game.result.overtimes;
@@ -179,7 +182,7 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
               ? '/OT'
               : '/${ot}OT'}';
     } else {
-      status = '${e.half < 3 ? 'Half ${e.half}' : 'Overtime ${e.half - 2}'}\n${_clock(e.time)}';
+      status = '${e!.half < 3 ? 'Half ${e.half}' : 'Overtime ${e.half - 2}'}\n${_clock(e.time)}';
     }
     Widget row(School s, int score, int other) {
       final Color nameColor;
@@ -210,7 +213,7 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
         Expanded(
           child: Column(
             mainAxisSize: MainAxisSize.min,
-            children: [row(_home, e.homeScore, e.awayScore), row(_away, e.awayScore, e.homeScore)],
+            children: [row(_home, homeScore, awayScore), row(_away, awayScore, homeScore)],
           ),
         ),
         SizedBox(
@@ -288,14 +291,14 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
   // -------------------------------------------------------------------------------- team stats
 
   Map<String, num> _teamBox(School s) {
-    final snap = _current.schoolStats;
+    final snap = _finished ? null : _current.schoolStats;
     if (snap != null && !_finished) return snap[s.id]!;
     final r = widget.game.result;
     return s.id == r.home.id ? r.homeBox : r.awayBox;
   }
 
   Map<String, num> _playerBox(Player p) {
-    final snap = _current.boxScore;
+    final snap = _finished ? null : _current.boxScore;
     if (snap != null && !_finished) return snap[p.id]!;
     return widget.game.result.playerBox[p.id]!;
   }

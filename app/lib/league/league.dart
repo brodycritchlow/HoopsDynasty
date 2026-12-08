@@ -13,7 +13,10 @@ import '../util/helpers.dart';
 import '../model/recruit.dart';
 import 'carousel.dart';
 import 'history.dart';
+import 'nil.dart';
 import 'recruiting.dart';
+import 'selection.dart';
+import 'transfers.dart';
 import 'rankings.dart';
 
 /// A finished game in the archive (the original `archiveGames` / `schoolGames` rows).
@@ -189,6 +192,10 @@ class League {
   /// Coach Progress: upgrade points the user still has to spend this offseason.
   int userUpgradePoints = 0;
 
+  /// Points spent per rating this offseason, so Coach Progress can take them back (not in the original,
+  /// whose upgrades were final). Cleared when new points are earned and when the season starts.
+  final Map<String, int> userUpgradeSpent = {};
+
   /// This year's recruiting class (Save..Recruits), created with the season.
   final List<Recruit> recruits = [];
 
@@ -197,6 +204,35 @@ class League {
 
   /// The user's unspent recruiting points.
   int userBudget = 0;
+
+  /// Recruits the user has put points or an NIL offer on this cycle (the Commits tab's "Lost"); the
+  /// user's school is also listed automatically as a suitor of many recruits, which doesn't count.
+  final Set<int> userRecruited = {};
+
+  /// Every coach the user has played as (the original's userCoachIDs): retiring and continuing as a new
+  /// coach adds one. The User Record counts all of them.
+  final Set<int> userCoachIds = {};
+
+  /// Counts the recruiting formulas would otherwise redo for every recruit (league/recruiting.dart),
+  /// kept during one recruiting pass and updated as recruits commit. Not saved.
+  RecruitingCache? recruitingCache;
+
+  /// Off to check the cache gives the same results (tests).
+  static bool useRecruitingCache = true;
+
+  /// Retention and transfers (league/transfers.dart): the offseason step between the draft and
+  /// recruiting ('retention' or null), the user's players at risk, and the players in the transfer portal
+  /// (off their rosters, in the recruiting class as transfers) by id.
+  String? offseasonStep;
+  final List<NilAsk> nilAsks = [];
+  final Map<int, Player> portalPlayers = {};
+
+  /// NIL (league/nil.dart): each school's fund in thousands of dollars, this season's buy games, the
+  /// deals signed (player id -> thousands) and where the user's fund came from this offseason.
+  final Map<int, int> nilFund = {};
+  final List<BuyGame> buyGames = [];
+  final Map<int, int> nilDeals = {};
+  final Map<String, int> userNilReport = {};
 
   /// Training (week 44, Auto Upgrade off): each returning player's points and how the user spent them.
   final Map<int, int> trainingPoints = {};
@@ -218,6 +254,11 @@ class League {
   /// The offseason (week 41 on): the season is over.
   bool get inOffseason => userWeek > nationalChampionshipWeek;
   final List<NewsStory> news = [];
+
+  /// The dashboard's Notifications: unread stories by index into [news] (tournament champions; not in
+  /// the original, whose dropdown only listed training and bracket notices).
+  final List<int> notifications = [];
+  void _notify() => notifications.add(news.length - 1);
   GameOptions options = const GameOptions();
 
   School get userSchool => schoolById[userSchoolId]!;
@@ -260,12 +301,14 @@ class League {
       l.rosters[p.schoolid]!.add(p);
     }
     l.schedule = ScheduleFactory(l.rng).create(l.schools, liteMode: options.liteMode);
+    l.recordBuyGames();
     l.coaches = [];
     var coachId = 0;
     for (final s in l.schools) {
       final c = f.createCoachInit(s, coachId++, l.rng.randomFromList(l.schools)!.id);
       if (s.id == userSchoolId) {
         c.userCoach = 1;
+        l.userCoachIds.add(c.id);
         if (coach != null) coach.applyTo(c, s);
       }
       l.coaches.add(c);
@@ -333,6 +376,32 @@ class League {
   // scanning every game ever played, which made each season slower than the last.
   final Map<int, List<PlayedGame>> _seasonBySchool = {};
   int _indexedSeason = -1, _indexedLength = 0;
+
+  final Map<int, List<PlayedGame>> _archiveBySchool = {};
+  int _archiveIndexed = 0;
+  PlayedGame? _archiveFirst, _archiveLast;
+
+  /// All games for a school, indexed once as the archive grows. Career calculations must not
+  /// repeatedly scan every school's games in a long-running dynasty.
+  List<PlayedGame> gamesOf(int schoolId) {
+    if (_archiveIndexed > 0 &&
+        (games.length < _archiveIndexed ||
+            !identical(games.first, _archiveFirst) ||
+            !identical(games[_archiveIndexed - 1], _archiveLast))) {
+      _archiveBySchool.clear();
+      _archiveIndexed = 0;
+    }
+    for (; _archiveIndexed < games.length; _archiveIndexed++) {
+      final g = games[_archiveIndexed];
+      _archiveBySchool.putIfAbsent(g.home.id, () => []).add(g);
+      _archiveBySchool.putIfAbsent(g.away.id, () => []).add(g);
+    }
+    if (games.isNotEmpty) {
+      _archiveFirst = games.first;
+      _archiveLast = games.last;
+    }
+    return _archiveBySchool[schoolId] ?? const [];
+  }
 
   /// Index of the first game of this season in [games].
   int get thisSeasonStart {
@@ -460,15 +529,22 @@ class League {
   }
 
   /// schoolSeed: projected seed from the national ranking until conference play ends.
+  /// Before selection the projected seed (the selection rules with today's conference leaders as the
+  /// automatic bids; the original projected anyone in the top 64), then the real one.
   int? schoolSeed(School s) {
-    if (userWeek <= conferenceChampionshipWeek) {
-      if (s.nationalRanking <= 64) return ((s.nationalRanking - 1) / 4.0).floor() + 1;
-      return null;
-    }
+    if (userWeek <= conferenceChampionshipWeek) return projectedSeed(s).seed;
     return s.seed == 0 ? null : s.seed;
   }
 
-  GameResult playGame(Matchup m, {bool live = false}) {
+  /// The seed as the screens show it: "5", "11 (First Four)", "First Four Out", "Out" before selection;
+  /// the seed or "N/A" after.
+  String seedLabel(School s) {
+    if (userWeek <= conferenceChampionshipWeek) return projectedSeed(s).label;
+    return s.seed == 0 ? 'N/A' : '${s.seed}';
+  }
+
+  /// [week]: the week the game is filed under (the First Four is played at selection, filed in week 35).
+  GameResult playGame(Matchup m, {bool live = false, int? week}) {
     final engine = GameEngine(rng, userWeek: userWeek, momentum: momentum);
     // simConferenceTournament passes both schools' conference seeds to gameEngine,
     // simNationalTournament their national seeds (schoolSeed)
@@ -485,7 +561,7 @@ class League {
       live: live,
     );
     _postgame(r);
-    final played = PlayedGame(userSeason, userWeek, r);
+    final played = PlayedGame(userSeason, week ?? userWeek, r);
     games.add(played);
     _gameNews(played);
     return r;
@@ -530,7 +606,34 @@ class League {
       _crownNationalChampion();
     }
     userWeek++;
+    compactGames();
     return results;
+  }
+
+  /// Games already trimmed by [compactGames] (the list only grows) and the season their player lines
+  /// were last trimmed for.
+  int _compactedFeeds = 0;
+  int _compactedBoxSeason = 0;
+
+  /// Frees, in memory, what saves drop anyway, so a long session uses no more than a freshly loaded one
+  /// (each season kept ~500 MB of play-by-play in a Division I-sized universe): the play-by-play of other
+  /// schools' games once played (a game being watched keeps its own copy), and the player lines of other
+  /// schools' games from past seasons (the score and team totals stay).
+  void compactGames() {
+    for (var i = _compactedFeeds; i < games.length; i++) {
+      final g = games[i];
+      if (!g.involves(userSchoolId) && g.result.feed.isNotEmpty) g.result.feed = const [];
+    }
+    _compactedFeeds = games.length;
+    if (_compactedBoxSeason == userSeason) return;
+    for (final g in games) {
+      if (g.season >= userSeason || g.involves(userSchoolId)) continue;
+      final box = g.result.playerBox;
+      for (final id in box.keys.toList()) {
+        if (!identical(box[id], zeroBox)) box[id] = zeroBox;
+      }
+    }
+    _compactedBoxSeason = userSeason;
   }
 
   /// simConferenceTournamentEnd ("Sim Tournament"): plays the remaining rounds.
@@ -559,43 +662,77 @@ class League {
   ///    South {2, 5}, West {3, 4}: an S-curve.
   ///  * tournament appearances for every school and coach in the field; the seed or "no bid" news.
   void _buildNationalTournament() {
-    final field = [...schools]..sort((a, b) => a.nationalRanking.compareTo(b.nationalRanking));
-    field.removeRange(64, field.length);
-    final champs = [for (final c in conferences) ?conferenceChampion(c.name)]
-      ..sort((a, b) => a.nationalRanking.compareTo(b.nationalRanking));
-    final champIds = champs.map((s) => s.id).toSet();
-    final missing = [
-      for (final c in champs)
-        if (!field.contains(c)) c,
-    ];
-    var window = missing.length;
-    for (final c in champs) {
-      for (var j = 0; j < window; j++) {
-        if (field[63 - j].id == c.id) window++;
+    // selection (league/selection.dart): 68 teams, then the First Four decide the last four slots
+    final picked = selectField();
+    final field = <School>[];
+    final me = userSchool;
+    for (final slot in picked.slots) {
+      if (slot.length == 1) {
+        field.add(slot.first);
+        continue;
+      }
+      final r = playGame((home: slot[0], away: slot[1]), week: conferenceChampionshipWeek + 1);
+      field.add(r.winner);
+      for (final t in slot) {
+        t.tournamentAppearances++;
+        coachBySchool[t.id]!.tournamentAppearances++;
+      }
+      if (slot.any((t) => t.id == me.id)) {
+        final won = r.winner.id == me.id;
+        final opp = r.winner.id == me.id ? r.loser : r.winner;
+        final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
+        _news(
+          won
+              ? 'You beat ${opp.school} $ws-$ls in the First Four.'
+              : 'You lost to ${opp.school} $ws-$ls in the First Four.',
+        );
       }
     }
-    for (var k = 0; k < window; k++) {
-      if (!champIds.contains(field[63 - k].id)) field.removeAt(63 - k);
+    final playIn = {
+      for (final slot in picked.slots)
+        if (slot.length > 1) ...slot.map((t) => t.id),
+    };
+    // the First Four results in Notifications
+    final ff = [
+      for (final g in thisSeasonGames)
+        if (g.week == conferenceChampionshipWeek + 1 && playIn.contains(g.home.id)) g,
+    ];
+    if (ff.isNotEmpty) {
+      String line(PlayedGame g) {
+        final r = g.result;
+        final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
+        return '${r.winner.school} $ws, ${r.loser.school} $ls';
+      }
+
+      news.add(
+        NewsStory(
+          season: userSeason,
+          week: userWeek,
+          story: 'First Four: ${ff.map(line).join('; ')}.',
+          link: ff.first.home.id,
+          linktype: 'School',
+        ),
+      );
+      _notify();
     }
-    field.addAll(missing);
 
     for (final s in schools) {
       final i = field.indexOf(s);
       s.seed = i < 0 ? 0 : i ~/ 4 + 1;
     }
     for (final s in field) {
+      if (playIn.contains(s.id)) continue; // counted at the First Four
       s.tournamentAppearances++;
       coachBySchool[s.id]!.tournamentAppearances++;
     }
     nationalTournament
       ..clear()
       ..add([for (var i = 0; i < 32; i++) (home: field[i], away: field[63 - i])]);
-    final me = userSchool;
-    _news(
-      field.contains(me)
-          ? 'You are a ${me.seed} seed in the National Tournament.'
-          : 'You have not received a bid to the National Tournament.',
-    );
+    if (field.contains(me)) {
+      _news('You are a ${me.seed} seed in the National Tournament.');
+    } else if (!playIn.contains(me.id)) {
+      _news('You have not received a bid to the National Tournament.');
+    }
   }
 
   /// nationalTournamentAdvance: winners paired outside-in like the conference tournament, which keeps
@@ -646,6 +783,7 @@ class League {
         tournament: 'national',
       ),
     );
+    _notify();
   }
 
   School? get nationalChampion {
@@ -762,6 +900,7 @@ class League {
             tournament: c.name,
           ),
         );
+        _notify();
       }
     }
   }
@@ -832,7 +971,14 @@ class League {
     final w = r.winner, l = r.loser;
     final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
     String? story;
-    if (l.nationalRanking <= 25 && w.nationalRanking >= 26) {
+    // a buy game the host lost (not in the original; league/nil.dart): the user's, or a ranked host's
+    final buy = userWeek <= Nil.buyGameWeeks ? buyGameOf(userWeek - 1, h.id) : null;
+    if (buy != null && w.id == a.id && (g.involves(userSchoolId) || h.nationalRanking <= 25)) {
+      final rank = h.nationalRanking <= 25 ? '#${h.nationalRanking} ' : '';
+      story =
+          '${a.school} stunned $rank${h.school} $ws-$ls in a buy game, and took home a '
+          '${nilMoney(buy.guarantee)} guarantee.';
+    } else if (l.nationalRanking <= 25 && w.nationalRanking >= 26) {
       final roster = w.id == h.id ? r.homeRoster : r.awayRoster;
       final star = roster.reduce((x, y) => r.playerBox[x.id]!['points']! >= r.playerBox[y.id]!['points']! ? x : y);
       story = '${star.name}, ${w.school} upset #${l.nationalRanking} ${l.school}, $ws-$ls.';

@@ -66,6 +66,11 @@ class Recruit {
 
   bool get isCommitted => committed >= 0;
 
+  /// A transfer from the portal (not in the original): the player (league.portalPlayers) and the school
+  /// he left; -1 for a high-school recruit. [highSchool] then holds that school's name.
+  int transferPlayer = -1, transferFrom = -1;
+  bool get isTransfer => transferPlayer >= 0;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'firstname': firstname,
@@ -107,6 +112,8 @@ class Recruit {
     'natrank': natrank,
     'posrank': posrank,
     'stateRank': stateRank,
+    if (isTransfer) 'transferPlayer': transferPlayer,
+    if (isTransfer) 'transferFrom': transferFrom,
   };
 
   factory Recruit.fromJson(Map<String, dynamic> j) =>
@@ -151,5 +158,7 @@ class Recruit {
         )
         ..natrank = j['natrank'] as int
         ..posrank = j['posrank'] as int
-        ..stateRank = j['stateRank'] as int;
+        ..stateRank = j['stateRank'] as int
+        ..transferPlayer = (j['transferPlayer'] as int?) ?? -1
+        ..transferFrom = (j['transferFrom'] as int?) ?? -1;
 }

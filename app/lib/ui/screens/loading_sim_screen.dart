@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../app_state.dart';
 import '../style.dart';
+import '../../util/app_log.dart';
 
 /// LoadingSimWeek (the original "loadingWeek" route): a spinner and "Simulating Game..." while the
 /// week is simulated, then back to the dashboard.
@@ -26,6 +27,7 @@ class LoadingSimScreen extends StatefulWidget {
 }
 
 class _LoadingSimScreenState extends State<LoadingSimScreen> {
+  bool _failed = false;
   @override
   void initState() {
     super.initState();
@@ -36,10 +38,17 @@ class _LoadingSimScreenState extends State<LoadingSimScreen> {
     final started = DateTime.now();
     // let the spinner paint before the (synchronous) simulation runs
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    await widget.work();
+    appLog.step(widget.title);
+    try {
+      await widget.work();
+    } on Object catch (e, st) {
+      appLog.error(e, st, context: widget.title);
+      if (mounted) setState(() => _failed = true);
+      return;
+    }
     final left = widget.minimumDisplay - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
-    if (mounted) Navigator.of(context).pop();
+    if (mounted) Navigator.of(context).pop(true);
   }
 
   @override
@@ -53,9 +62,19 @@ class _LoadingSimScreenState extends State<LoadingSimScreen> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: OriginalStyle.cdPrimary)),
+              if (!_failed)
+                const SizedBox(width: 44, height: 44, child: CircularProgressIndicator(color: OriginalStyle.cdPrimary)),
               const SizedBox(height: 20),
-              Text(widget.title, textAlign: TextAlign.center, style: style.plain(size: 17)),
+              Text(
+                _failed ? 'Unable to finish this step. Details are available in Settings > Logs.' : widget.title,
+                textAlign: TextAlign.center,
+                style: style.plain(size: 17),
+              ),
+              if (_failed)
+                TextButton(
+                  onPressed: () => Navigator.of(context).pop(false),
+                  child: Text('Back', style: style.bold()),
+                ),
             ],
           ),
         ),

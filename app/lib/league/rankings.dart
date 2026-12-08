@@ -16,10 +16,14 @@ double roundTo(double x, int places) {
 
 /// One row of the original per-school schedule table, for games already played this season.
 class SchoolGame {
-  SchoolGame(this.opponent, this.win, this.week);
+  SchoolGame(this.opponent, this.win, this.week, {this.home = false});
   final School opponent;
   final bool win;
   final int week;
+
+  /// Played at home (regular season); tournament games are on neutral courts.
+  final bool home;
+  bool get neutral => week > regularSeasonFinaleWeek;
 }
 
 /// The season's results by school, built once per ranking pass (the original read the
@@ -31,7 +35,7 @@ class SeasonIndex {
     }
     for (final g in l.thisSeasonGames) {
       final r = g.result;
-      bySchool[r.home.id]?.add(SchoolGame(r.away, r.homeWon, g.week));
+      bySchool[r.home.id]?.add(SchoolGame(r.away, r.homeWon, g.week, home: true));
       bySchool[r.away.id]?.add(SchoolGame(r.home, !r.homeWon, g.week));
     }
   }
@@ -40,6 +44,34 @@ class SeasonIndex {
 }
 
 extension Rankings on League {
+  /// The NCAA's quadrant system (not in the original): a game's quadrant by the opponent's national rank
+  /// and the venue. NCAA thresholds (362 teams), scaled to this universe's size:
+  ///   Q1 home 1-30, neutral 1-50, away 1-75; Q2 home 31-75, neutral 51-100, away 76-135;
+  ///   Q3 home 76-160, neutral 101-200, away 136-240; Q4 the rest.
+  int quadOf(SchoolGame g) {
+    final scale = schools.length / 362.0;
+    final limits = g.neutral
+        ? const [50, 100, 200]
+        : g.home
+        ? const [30, 75, 160]
+        : const [75, 135, 240];
+    final rank = g.opponent.nationalRanking;
+    for (var q = 0; q < 3; q++) {
+      if (rank <= (limits[q] * scale).round()) return q + 1;
+    }
+    return 4;
+  }
+
+  /// Wins and losses by quadrant (index 0 = Q1).
+  List<(int, int)> quadRecords(School s, SeasonIndex idx) {
+    final w = List.filled(4, 0), l = List.filled(4, 0);
+    for (final g in idx.of(s)) {
+      final q = quadOf(g) - 1;
+      g.win ? w[q]++ : l[q]++;
+    }
+    return [for (var q = 0; q < 4; q++) (w[q], l[q])];
+  }
+
   int _games(School s) => s.ssnw + s.ssnl;
 
   /// rpi: (win% + opponents' win% + opponents' opponents' win%) / 4, rounded to 3 places.

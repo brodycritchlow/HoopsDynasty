@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import 'logs_screen.dart';
+
 import '../app_state.dart';
 import '../style.dart';
 import 'about_screen.dart';
@@ -54,6 +56,13 @@ class _HomeScreenState extends State<HomeScreen> {
     final fg = original ? Colors.white : style.textColor;
     return Scaffold(
       backgroundColor: bg,
+      // the log, even when no game can be opened
+      floatingActionButtonLocation: FloatingActionButtonLocation.endTop,
+      floatingActionButton: IconButton(
+        tooltip: 'Logs',
+        icon: Icon(Icons.bug_report_outlined, color: fg.withValues(alpha: 0.6)),
+        onPressed: () => openLogs(context),
+      ),
       body: SafeArea(
         child: Padding(
           padding: const EdgeInsets.all(24),

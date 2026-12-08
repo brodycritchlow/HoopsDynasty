@@ -56,6 +56,15 @@ class RecruitFactory {
   int quantInt(num mean, num spread) => quant(mean, spread).round();
 
   /// recruitComposite: (6 x mean(8 x overall, potential) + 45)^2 / 360000, to 4 places.
+  /// star1..star5 (functions/player.dart): composite thresholds for the five stars.
+  static const starThresholds = [0.53, 0.59, 0.64, 0.71, 0.78];
+
+  /// His stars, 0-5.
+  static int recruitStars(Recruit r) {
+    final c = recruitComposite(r);
+    return starThresholds.where((t) => c >= t).length;
+  }
+
   static double recruitComposite(Recruit r) {
     final m = (r.overall * 8 + r.pot) / 9.0;
     final v = 6.0 * m + 45.0;

@@ -124,6 +124,38 @@ Widget _headerStat(AppStyle style, String label, String value) => Column(
   ],
 );
 
+/// What the quadrants mean, with this universe's rank cut-offs.
+void _quadHelp(BuildContext context) {
+  final style = context.style;
+  final n = context.app.league!.schools.length / 362.0;
+  String r(int a, int b) => '${(a * n).round() + 1}-${(b * n).round()}';
+  String top(int b) => '1-${(b * n).round()}';
+  final lines = [
+    'Quad 1: home ${top(30)}, neutral ${top(50)}, away ${top(75)}',
+    'Quad 2: home ${r(30, 75)}, neutral ${r(50, 100)}, away ${r(75, 135)}',
+    'Quad 3: home ${r(75, 160)}, neutral ${r(100, 200)}, away ${r(135, 240)}',
+    'Quad 4: everyone below',
+  ];
+  showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: style.frontColor,
+      title: Text('Quadrants', style: style.bold(size: 20)),
+      content: Text(
+        'Each game counts by the opponent\'s current national rank and where it was played '
+        '(tournament games are neutral):\n\n${lines.join('\n')}',
+        style: style.plain(color: style.textColor, size: 15),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text('OK', style: style.plain()),
+        ),
+      ],
+    ),
+  );
+}
+
 class _Overview extends StatelessWidget {
   const _Overview({required this.school});
   final School school;
@@ -143,11 +175,12 @@ class _Overview extends StatelessWidget {
       onTap: onTap,
     );
 
-    // Top 25 record (against schools ranked in the top 25 now) and the current streak
+    // Top 25 record (against schools ranked in the top 25 now), the quadrant records and the streak
     var tw = 0, tl = 0;
     for (final g in games) {
       if (g.opponent.nationalRanking <= 25) g.win ? tw++ : tl++;
     }
+    final quads = league.quadRecords(s, idx);
     var streak = '';
     if (games.isNotEmpty) {
       final sorted = [...games]..sort((a, b) => a.week.compareTo(b.week));
@@ -167,8 +200,7 @@ class _Overview extends StatelessWidget {
       if (league.schoolHistory.every((h) => h.school != s.id || h.season != league.userSeason)) s.prestige,
     ];
     final ranks = league.weeklyRanks[s.id] ?? const <int>[];
-    final seed = league.schoolSeed(s);
-    final mine = s.id == league.userSchoolId;
+    final seed = league.seedLabel(s);
 
     Widget card(String? title, List<Widget> children) => Card(
       color: style.frontColor,
@@ -198,10 +230,12 @@ class _Overview extends StatelessWidget {
       ),
     );
     final rpi = league.rpi(s, idx);
-    final (coachW, coachL) = coach == null ? (0, 0) : userRecordVersus(league, s.id, coachId: coach.id);
-    final (schoolW, schoolL) = userRecordVersus(league, s.id);
-    final userCoach = league.userCoach;
-    final userW = userCoach.wins, userL = userCoach.losses;
+    // the user's school, the user's coach and every coach the user has played as, against this school
+    final h2h = headToHead(league, s.id);
+    final (coachW, coachL) = h2h.coach;
+    final (schoolW, schoolL) = h2h.program;
+    // the user coach's career record against this school (for his own school: from before he coached it)
+    final (userW, userL) = h2h.user;
 
     return ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
@@ -258,6 +292,8 @@ class _Overview extends StatelessWidget {
           row('Record', '${s.ssnw}-${s.ssnl}'),
           row('Conference Record', '$cw-$cl'),
           row('Top 25 Record', '$tw-$tl'),
+          for (final (q, (w, l)) in quads.indexed)
+            row('Quad ${q + 1} Record', '$w-$l', onTap: () => _quadHelp(context)),
           row('Streak', streak.isEmpty ? 'N/A' : streak),
           row('Strength of Schedule', league.sos(s, idx).toStringAsFixed(3)),
           row('Strength of Victory', league.sov(s, idx).toStringAsFixed(3)),
@@ -285,7 +321,7 @@ class _Overview extends StatelessWidget {
         card('Rankings', [
           row('National Ranking', '${s.nationalRanking}'),
           row('Conference Ranking', '${s.conferenceRanking}'),
-          row(league.userWeek > conferenceChampionshipWeek ? 'Seed' : 'Projected Seed', seed == null ? 'N/A' : '$seed'),
+          row(league.userWeek > conferenceChampionshipWeek ? 'Seed' : 'Projected Seed', seed),
           if (ranks.length > 1)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
@@ -317,7 +353,7 @@ class _Overview extends StatelessWidget {
               children: [
                 big('Coach Record', '$coachW-$coachL'),
                 big('School Record', '$schoolW-$schoolL'),
-                big('User Record', mine ? '$userW-$userL' : '$schoolW-$schoolL'),
+                big('User Record', '$userW-$userL'),
               ],
             ),
           ),

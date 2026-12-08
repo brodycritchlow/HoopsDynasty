@@ -5,6 +5,7 @@ import 'game_preview_screen.dart';
 import 'conference_page.dart';
 import 'school_page.dart';
 import '../../league/league.dart';
+import '../../league/selection.dart';
 import '../../model/coach.dart';
 import '../../model/player.dart';
 import '../../model/school.dart';
@@ -284,7 +285,7 @@ class OverviewCard extends StatelessWidget {
           children: [
             stat('National', '${school.nationalRanking}'),
             stat('Conference', '${school.conferenceRanking}'),
-            stat('Seed', '${league.schoolSeed(school) ?? 'N/A'}'),
+            stat('Seed', league.seedLabel(school)),
           ],
         ),
         const SizedBox(height: 12),
@@ -318,7 +319,7 @@ class DashboardTab extends StatelessWidget {
       last = ListTile(
         leading: resultBadge(g.wonBy(me.id)),
         title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, g.week)),
-        subtitle: Text(weekName(g.week), style: style.plain(size: 15)),
+        subtitle: Text(league.playedWeekName(g), style: style.plain(size: 15)),
         trailing: Text(scoreLine(g, me.id), style: style.plain(size: 16)),
         onTap: () => openGame(context, g),
       );
@@ -349,26 +350,94 @@ class DashboardTab extends StatelessWidget {
     return ListView(
       children: [
         OverviewCard(school: me),
-        style.section(
-          children: [
-            Theme(
-              data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-              child: ExpansionTile(
-                leading: Icon(Icons.notifications_none, color: style.greyText),
-                title: Text('Notifications', style: style.plain(color: style.textColor, size: 17)),
-                iconColor: style.greyText,
-                collapsedIconColor: style.greyText,
-                children: [ListTile(title: Text('No new notifications', style: style.plain(size: 15)))],
-              ),
-            ),
-          ],
-        ),
+        style.section(children: [const _Notifications()]),
         style.section(children: [last]),
         style.section(children: [next]),
         fabFiller,
       ],
     );
   }
+}
+
+/// The dashboard's Notifications dropdown: unread tournament results. Opening it marks them read (the
+/// badge goes); they stay listed until it is closed.
+class _Notifications extends StatefulWidget {
+  const _Notifications();
+
+  @override
+  State<_Notifications> createState() => _NotificationsState();
+}
+
+class _NotificationsState extends State<_Notifications> {
+  /// What was shown when the dropdown was opened (already cleared from the league).
+  List<NewsStory>? _open;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.style;
+    final league = context.app.league!;
+    final unread = [
+      for (final i in league.notifications)
+        if (i >= 0 && i < league.news.length) league.news[i],
+    ];
+    final shown = _open ?? unread;
+    return Theme(
+      data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
+      child: ExpansionTile(
+        leading: Badge(
+          isLabelVisible: unread.isNotEmpty,
+          label: Text('${unread.length}'),
+          child: Icon(
+            unread.isEmpty ? Icons.notifications_none : Icons.notifications_active,
+            color: unread.isEmpty ? style.greyText : schoolColorSensitive(league.userSchool, dark: style.dark),
+          ),
+        ),
+        title: Text('Notifications', style: style.plain(color: style.textColor, size: 17)),
+        iconColor: style.greyText,
+        collapsedIconColor: style.greyText,
+        onExpansionChanged: (expanded) {
+          if (expanded) {
+            _open = unread;
+            if (league.notifications.isNotEmpty) {
+              league.notifications.clear();
+              context.app.leagueChanged();
+            }
+          } else {
+            _open = null;
+          }
+          setState(() {});
+        },
+        children: shown.isEmpty
+            ? [ListTile(title: Text('No new notifications', style: style.plain(size: 15)))]
+            : [for (final n in shown.reversed) _notificationTile(context, league, n)],
+      ),
+    );
+  }
+}
+
+/// A notification row: the story (a trophy for tournament champions) and its week; tap for the box score.
+Widget _notificationTile(BuildContext context, League league, NewsStory n) {
+  final style = context.style;
+  final champ = n.game?.result.winner;
+  final mine = champ?.id == league.userSchoolId;
+  final r = n.game?.result;
+  final score = r == null
+      ? ''
+      : ' · ${r.homeWon ? r.homeScore : r.awayScore}-${r.homeWon ? r.awayScore : r.homeScore}'
+            ' over ${r.loser.school}';
+  return ListTile(
+    leading: n.tournament != null
+        ? Icon(
+            Icons.emoji_events,
+            color: champ == null ? style.greyText : schoolColorSensitive(champ, dark: style.dark),
+          )
+        : Icon(Icons.info_outline, color: style.greyText),
+    title: Text(n.story, style: mine ? style.bold(size: 15) : style.plain(color: style.textColor, size: 15)),
+    subtitle: Text('${weekName(n.week)}$score', style: style.plain(size: 13)),
+    onTap: n.game == null
+        ? null
+        : () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: n.game!))),
+  );
 }
 
 // -------------------------------------------------------------------------------------------- News

@@ -6,6 +6,10 @@ import '../model/school.dart';
 import '../util/helpers.dart';
 
 /// Stat keys of a player's / team's box score (gameEngine builds these maps with zeros).
+/// One shared, read-only all-zero player line: the box of anyone who didn't play, in loaded games and in
+/// past seasons' games of other schools (League.compactGames), instead of thousands of equal maps.
+final Map<String, num> zeroBox = Map.unmodifiable({for (final k in boxKeys) k: 0});
+
 const boxKeys = [
   'points',
   'assists',
@@ -64,8 +68,17 @@ class GameResult {
   final Map<String, num> homeBox, awayBox;
   final List<Player> homeRoster, awayRoster;
   final Map<int, Map<String, num>> playerBox;
-  final List<FeedEvent> feed;
+
+  /// Emptied once the game is old news for anyone but the user (League.compactGames), as saves drop it.
+  List<FeedEvent> feed;
   final int overtimes;
+
+  /// Live playback needs a full box-score snapshot per event. The archive only needs the text and
+  /// running score, so release those snapshots as soon as the viewer closes.
+  void releaseLiveSnapshots() {
+    if (!feed.any((e) => e.boxScore != null || e.schoolStats != null)) return;
+    feed = [for (final e in feed) FeedEvent(e.half, e.time, e.homeScore, e.awayScore, e.school, e.event)];
+  }
 
   bool get homeWon => homeScore > awayScore;
   School get winner => homeWon ? home : away;
@@ -415,10 +428,9 @@ class GameEngine {
         _incP(defender, 'fouls');
         _incT(def.id, 'fouls');
         teamFouls[def.id] = teamFouls[def.id]! + 1;
+        // (_getFreeThrowResult counts the attempt; the lifted code counted a miss two more times)
         final ft = _getFreeThrowResult(off, shooter);
         if (!ft && clock > 0) {
-          _incP(shooter, 'fta');
-          _incT(off.id, 'fta');
           _addFeed('${shooter.name} missed Free Throw.', off.id);
           return _rebound(off, def);
         }
@@ -426,8 +438,6 @@ class GameEngine {
           _addFeed('${shooter.name} made Free Throw.', off.id);
           return (off: def, def: off, stop: true);
         }
-        _incP(shooter, 'fta');
-        _incT(off.id, 'fta');
         return null;
       }
       return (off: def, def: off, stop: false);
@@ -660,6 +670,15 @@ class GameEngine {
     return made;
   }
 
+  /// Calibration (not the decoded value): shooting fouls on missed inside / mid-range shots are 1.75x as
+  /// likely. The decoded rates gave ~12 FTA and 13 fouls a team (college: ~19 and ~17), and the one
+  /// recorded original game had 26 FTA from one team's starters (docs/open_issues.md).
+  static const shootingFoulScale = 1.75;
+
+  /// ...with field-goal makes scaled down so the free throws don't raise the scoring: the original's
+  /// recorded games averaged 136 points a game (test/calibration_test.dart).
+  static const shotMakeScale = 0.94;
+
   /// getPlayerMatchupResult: per-mille success roll for [stat].
   bool _matchup(Player o, Player d, String stat) {
     final topShooter = o.sho >= lineups[o.schoolid]!.values.map((p) => p.sho).reduce(math.max);
@@ -743,6 +762,8 @@ class GameEngine {
       default:
         chance = 0;
     }
+    if (stat == 'mrf' || stat == 'inf') chance *= shootingFoulScale;
+    if (stat == 'tpt' || stat == 'mid' || stat == 'ins') chance *= shotMakeScale;
     return chance >= rng.nextInt(1000);
   }
 }

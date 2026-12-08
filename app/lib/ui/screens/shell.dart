@@ -7,6 +7,7 @@ import 'awards_screen.dart';
 import '../../league/league.dart';
 import '../app_state.dart';
 import '../style.dart';
+import '../../util/app_log.dart';
 import 'box_score_screen.dart';
 import 'conference_tournament_screen.dart';
 import 'dashboard_tabs.dart';
@@ -14,6 +15,7 @@ import 'loading_sim_screen.dart';
 import 'offseason_screens.dart';
 import 'rankings_screen.dart';
 import 'settings_screen.dart';
+import 'sim_season_screen.dart';
 import 'strategy_screen.dart';
 
 /// DashboardState.build: drawer, "Week N - YYYY" app bar, five pages (Roster, Schedule, Dashboard,
@@ -51,8 +53,13 @@ class _ShellState extends State<Shell> {
     setState(() => _busy = true);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     final week = league.userWeek;
+    appLog.step('${live ? 'Play' : (all ? 'Sim tournament' : 'Sim')} ${weekName(week)} (season ${league.userSeason})');
     if (live) {
+      // the dashboard must not show the result before the live game plays out: open the game first and
+      // only refresh the league (and autosave) once the user leaves it
       league.simWeek(liveUserGame: true);
+      final g = league.playedGame(league.userSchoolId, week);
+      if (g != null) await nav.push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: g, live: true)));
     } else {
       // the original's loading screen (LoadingSimWeekState.progressTitle) while the week is simulated;
       // the autosave also runs behind the spinner, so the dashboard doesn't hitch afterwards
@@ -77,10 +84,6 @@ class _ShellState extends State<Shell> {
     if (!mounted) return;
     setState(() => _busy = false);
     app.leagueChanged(save: live);
-    if (live) {
-      final g = league.playedGame(league.userSchoolId, week);
-      if (g != null) nav.push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: g, live: true)));
-    }
   }
 
   @override
@@ -173,6 +176,69 @@ class _ShellState extends State<Shell> {
           style: style.bold(size: 18, color: original ? Colors.white : null).copyWith(letterSpacing: 1.1),
         ),
       );
+      // Sim Game with a menu (not in the original, whose Sim Season / Sim Regular Season were in Settings):
+      // tap for one week, the arrow for the rest of the regular season or the whole season
+      Widget simSplit({String label = 'Sim Game', String tip = 'Simulate Next Game'}) {
+        final theme = Theme.of(context);
+        final bg = original
+            ? OriginalStyle.cdPrimary
+            : (theme.floatingActionButtonTheme.backgroundColor ?? theme.colorScheme.primaryContainer);
+        final fg = original
+            ? Colors.white
+            : (theme.floatingActionButtonTheme.foregroundColor ?? theme.colorScheme.onPrimaryContainer);
+        void season(bool whole) =>
+            Navigator.of(context)
+                .push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => SimSeasonScreen(wholeSeason: whole)));
+        return Material(
+          color: bg,
+          elevation: 6,
+          shape: const StadiumBorder(),
+          clipBehavior: Clip.antiAlias,
+          child: SizedBox(
+            height: 56,
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Tooltip(
+                  message: tip,
+                  child: InkWell(
+                    onTap: _busy ? null : () => _sim(live: false),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 0, 10, 0),
+                      child: Row(
+                        children: [
+                          _busy
+                              ? SizedBox(
+                                  width: 18,
+                                  height: 18,
+                                  child: CircularProgressIndicator(strokeWidth: 2, color: fg),
+                                )
+                              : Icon(Icons.fast_forward, color: fg),
+                          const SizedBox(width: 8),
+                          Text(label, style: style.bold(size: 18, color: fg).copyWith(letterSpacing: 1.1)),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Container(width: 1, height: 28, color: fg.withValues(alpha: 0.4)),
+                PopupMenuButton<bool>(
+                  tooltip: 'More Simulation',
+                  enabled: !_busy,
+                  icon: Icon(Icons.arrow_drop_down, color: fg),
+                  onSelected: season,
+                  itemBuilder: (_) => [
+                    if (league.userWeek <= regularSeasonFinaleWeek)
+                      const PopupMenuItem(value: false, child: Text('Sim Regular Season')),
+                    const PopupMenuItem(value: true, child: Text('Sim Season')),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        );
+      }
+
       Widget fit(Widget w) => Flexible(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 8),
@@ -185,7 +251,7 @@ class _ShellState extends State<Shell> {
           ? Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
-                fit(fab('Sim Round', Icons.fast_forward, 'Simulate Round', () => _sim(live: false))),
+                fit(simSplit(label: 'Sim Round', tip: 'Simulate Round')),
                 fit(fab('Sim Tournament', Icons.skip_next, 'Simulate Tournament', () => _sim(live: false, all: true))),
               ],
             )
@@ -193,7 +259,7 @@ class _ShellState extends State<Shell> {
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [
                 fit(fab('Play Game', Icons.play_arrow, 'Play Next Game', () => _sim(live: true))),
-                fit(fab('Sim Game', Icons.fast_forward, 'Simulate Next Game', () => _sim(live: false))),
+                fit(simSplit()),
               ],
             );
     }

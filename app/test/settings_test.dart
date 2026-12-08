@@ -15,7 +15,7 @@ void main() {
     data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
   });
 
-  Future<(AppState, League)> open(WidgetTester tester) async {
+  Future<(AppState, League)> dashboard(WidgetTester tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -25,11 +25,23 @@ void main() {
       ..startLeague(l);
     await tester.pumpWidget(CampusDynastyApp(state: state));
     await settle(tester);
+    return (state, l);
+  }
+
+  Future<(AppState, League)> open(WidgetTester tester) async {
+    final r = await dashboard(tester);
     await tester.tap(find.byTooltip('Open navigation menu'));
     await settle(tester);
     await tester.tap(find.text('Settings'));
     await settle(tester);
-    return (state, l);
+    return r;
+  }
+
+  /// The arrow beside Sim Game opens Sim Regular Season / Sim Season.
+  Future<void> simMenu(WidgetTester tester, String item) async {
+    await tester.tap(find.byTooltip('More Simulation'));
+    await settle(tester);
+    await tester.tap(find.text(item));
   }
 
   testWidgets('the original layout: global and save settings', (tester) async {
@@ -39,8 +51,8 @@ void main() {
     expect(find.text('Save Settings'), findsOneWidget);
     expect(find.text('Your players will be automatically upgraded as they gain experience.'), findsOneWidget);
     expect(find.textContaining('Your coach will not retire when turning 75.'), findsOneWidget);
-    expect(find.text('Sim Season'), findsOneWidget);
-    expect(find.text('Sim Regular Season'), findsOneWidget);
+    // Sim Season / Sim Regular Season moved to the dashboard's Sim Game menu
+    expect(find.text('Sim Season'), findsNothing);
 
     await tester.tap(find.text('Auto Upgrade'));
     await settle(tester);
@@ -54,16 +66,21 @@ void main() {
   });
 
   testWidgets('Sim Regular Season stops after week 30 and returns to the dashboard', (tester) async {
-    final (_, l) = await open(tester);
-    await tester.tap(find.text('Sim Regular Season'));
+    final (_, l) = await dashboard(tester);
+    await simMenu(tester, 'Sim Regular Season');
+    for (var i = 0; i < 6; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 200)));
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    expect(find.textContaining(RegExp(r'^[WL] \d+-\d+')), findsWidgets); // a result per week, as it plays
     await waitFor(tester, find.text('Conference First Round - 2019'));
     expect(l.userWeek, 31);
     expect(find.text('Play Game'), findsOneWidget); // back on the dashboard
   });
 
   testWidgets('Sim Season plays through the national title; cancel stops it early', (tester) async {
-    final (state, l) = await open(tester);
-    await tester.tap(find.text('Sim Season'));
+    final (state, l) = await dashboard(tester);
+    await simMenu(tester, 'Sim Season');
     // let the route finish sliding in (weeks are being simulated meanwhile)
     for (var i = 0; i < 4; i++) {
       await tester.pump(const Duration(milliseconds: 100));
@@ -77,12 +94,9 @@ void main() {
     expect(stoppedAt, lessThan(41));
 
     // run it again to the end
-    await tester.tap(find.byTooltip('Open navigation menu'));
-    await settle(tester);
-    await tester.tap(find.text('Settings'));
-    await settle(tester);
-    await tester.tap(find.text('Sim Season'));
+    await simMenu(tester, 'Sim Season');
     await waitFor(tester, find.text('Championship Parade - 2019'));
+    expect(l.notifications, isNotEmpty); // the national champion (and the conference's) in Notifications
     expect(l.userWeek, 41);
     expect(l.nationalChampion, isNotNull);
     expect(state.league, same(l));

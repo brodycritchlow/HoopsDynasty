@@ -18,9 +18,24 @@ class ScheduleFactory {
   late Map<int, List<School>> _opponents; // every opponent so far
   late Map<int, List<School>> _homeGames; // opponents hosted
 
-  /// [custom]: the user's non-conference opponents for weeks 1-14 (CustomSchedule); in even weeks
-  /// (0-based) the opponent hosts, in odd weeks the user does.
-  List<List<Matchup>> create(List<School> schools, {bool liteMode = false, School? user, List<School>? custom}) {
+  static const buyHostPrestige = 60;
+  static const buyGap = 20;
+
+  bool _wantsBuyGame(School host) => host.prestige >= buyHostPrestige && rng.nextInt(3) == 0;
+  bool _canVisit(School host, School s) => s.conference != host.conference && !_opponents[host.id]!.contains(s);
+
+  /// [custom]: the user's non-conference opponents for weeks 1-14 (CustomSchedule); [customHome] says
+  /// which of them the user hosts (by default the odd weeks, 0-based, as in the original).
+  ///
+  /// Buy games (not in the original): in a non-conference week a program of prestige [buyHostPrestige]+
+  /// hosts a school at least [buyGap] lower a third of the time.
+  List<List<Matchup>> create(
+    List<School> schools, {
+    bool liteMode = false,
+    School? user,
+    List<School>? custom,
+    List<bool>? customHome,
+  }) {
     final weeks = List.generate(30, (_) => <Matchup>[]);
     _opponents = {for (final s in schools) s.id: []};
     _homeGames = {for (final s in schools) s.id: []};
@@ -30,7 +45,7 @@ class ScheduleFactory {
     }
     // the original handled 16-school conferences only; any other universe uses the general schedule
     if (byConference.values.any((c) => c.length != 16)) {
-      return _createGeneral(schools, byConference, user: user, custom: custom);
+      return _createGeneral(schools, byConference, user: user, custom: custom, customHome: customHome);
     }
 
     void add(int week, School home, School away) {
@@ -47,7 +62,9 @@ class ScheduleFactory {
       final pool = [...schools];
       if (user != null && custom != null && week < custom.length) {
         final opp = custom[week];
-        week.isEven ? add(week, opp, user) : add(week, user, opp);
+        (customHome != null && week < customHome.length ? customHome[week] : week.isOdd)
+            ? add(week, user, opp)
+            : add(week, opp, user);
         pool
           ..remove(opp)
           ..remove(user);
@@ -55,7 +72,14 @@ class ScheduleFactory {
       for (var k = 0, n = pool.length ~/ 2; k < n; k++) {
         final home = rng.randomFromList(pool.where((s) => canHost(s, week))) ?? rng.randomFromList(pool)!;
         pool.remove(home);
+        final cupcake = _wantsBuyGame(home)
+            ? rng.randomFromList(
+                // a cupcake that is not behind on home games, so venues stay balanced
+                pool.where((s) => _canVisit(home, s) && home.prestige - s.prestige >= buyGap && !canHost(s, week)),
+              )
+            : null;
         final away =
+            cupcake ??
             rng.randomFromList(
               pool.where((s) => s.conference != home.conference && !_opponents[home.id]!.contains(s)),
             ) ??
@@ -168,12 +192,13 @@ class ScheduleFactory {
     Map<String, List<School>> byConference, {
     School? user,
     List<School>? custom,
+    List<bool>? customHome,
   }) {
     final weeks = List.generate(30, (_) => <Matchup>[]);
     final busy = List.generate(30, (_) => <int>{});
-    void add(int week, School a, School b) {
+    void add(int week, School a, School b, {School? host}) {
       // the school with fewer home games hosts
-      final home = _homeGames[a.id]!.length <= _homeGames[b.id]!.length ? a : b;
+      final home = host ?? (_homeGames[a.id]!.length <= _homeGames[b.id]!.length ? a : b);
       final away = identical(home, a) ? b : a;
       weeks[week].add((home: home, away: away));
       _opponents[home.id]!.add(away);
@@ -197,8 +222,8 @@ class ScheduleFactory {
     for (var week = 0; week < 30; week++) {
       final free = schools.where((s) => !busy[week].contains(s.id)).toList();
       bool isFree(School s) => free.contains(s);
-      void pair(School a, School b) {
-        add(week, a, b);
+      void pair(School a, School b, {School? host}) {
+        add(week, a, b, host: host);
         free
           ..remove(a)
           ..remove(b);
@@ -206,7 +231,8 @@ class ScheduleFactory {
 
       if (user != null && custom != null && week < 14 && week < custom.length) {
         final opp = custom[week];
-        if (isFree(user) && isFree(opp)) pair(user, opp);
+        final userHosts = customHome != null && week < customHome.length ? customHome[week] : null;
+        if (isFree(user) && isFree(opp)) pair(user, opp, host: userHosts == null ? null : (userHosts ? user : opp));
       }
       if (week == 14) {
         for (final s in [...free]) {
@@ -218,6 +244,21 @@ class ScheduleFactory {
       rng.shuffleList(free);
       while (free.length >= 2) {
         final a = free.first;
+        final cupcake = week < 14 && _wantsBuyGame(a)
+            ? free
+                  .skip(1)
+                  .where(
+                    (o) =>
+                        _canVisit(a, o) &&
+                        a.prestige - o.prestige >= buyGap &&
+                        _homeGames[o.id]!.length >= _homeGames[a.id]!.length,
+                  )
+                  .firstOrNull
+            : null;
+        if (cupcake != null) {
+          pair(a, cupcake, host: a);
+          continue;
+        }
         final b =
             free.skip(1).where((o) => o.conference != a.conference && !_opponents[a.id]!.contains(o)).firstOrNull ??
             free.skip(1).where((o) => o.conference != a.conference).firstOrNull ??

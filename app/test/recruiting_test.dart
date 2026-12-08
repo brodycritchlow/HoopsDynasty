@@ -94,8 +94,12 @@ void main() {
     }
     expect(l.userWeek, Recruiting.recruitingReviewWeek);
     expect(l.userBudget, 0);
-    final committed = l.recruits.where((r) => r.isCommitted).length;
-    expect(committed / l.recruits.length, greaterThan(0.9));
+    // high-school recruits (a quarter of the transfers find no school, by design; transfers also take
+    // scholarships that freshmen used to get, so fewer high-schoolers sign than before the portal)
+    final hs = l.recruits.where((r) => !r.isTransfer).toList();
+    expect(hs.where((r) => r.isCommitted).length / hs.length, greaterThan(0.75));
+    // signing day: walk-ons fill any position the class left short (a whole position can be signed out)
+    l.signWalkOns();
     for (final s in l.schools) {
       final roster = l.rosters[s.id]!;
       expect(roster.length, greaterThanOrEqualTo(before[s.id]!));
@@ -148,5 +152,35 @@ void main() {
     expect(back.recruits.length, 768);
     expect(back.recruits.every((r) => !r.isCommitted), isTrue);
     expect(back.targets, isEmpty);
+  });
+
+  test('the recruiting cache changes nothing: same commits, targets and funds with it off', () {
+    final base = toRecruiting(seed: 31, user: 5);
+    final json = jsonEncode(leagueToSave(base));
+    Map<String, Object> run(bool cache) {
+      League.useRecruitingCache = cache;
+      try {
+        final l = leagueFromSave(data, jsonDecode(json) as Map<String, dynamic>);
+        while (l.inRecruiting) {
+          l.advanceRecruitingWeek();
+        }
+        l.coachRecruitingUpdate();
+        return {
+          'commits': {for (final r in l.recruits) '${r.id}': r.committed},
+          'funds': {for (final e in l.nilFund.entries) '${e.key}': e.value},
+          'totals': [
+            for (final list in l.targets.values)
+              for (final t in list) '${t.school}:${t.recruit}:${t.total}',
+          ],
+        };
+      } finally {
+        League.useRecruitingCache = true;
+      }
+    }
+
+    final on = run(true), off = run(false);
+    expect(on['commits'], off['commits']);
+    expect(on['funds'], off['funds']);
+    expect(on['totals'], off['totals']);
   });
 }

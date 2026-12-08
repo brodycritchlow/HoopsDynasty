@@ -3,10 +3,12 @@ import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/selection.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/model/school.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
+import 'package:campus_dynasty/ui/screens/conference_tournament_screen.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -78,36 +80,66 @@ void main() {
     expect(League.nationalGameTitle(6, 0), 'Terrific Two');
   });
 
-  test('the field: top 64 plus every conference champion, seeded by position', () {
+  test('the field: 68 - every conference champion plus the best-ranked rest; the First Four', () {
     final l = toWeek(35);
     final r1 = l.nationalTournament.single;
     expect(r1.length, 32);
     final field = <School>[for (var i = 0; i < 32; i++) r1[i].home, for (var i = 31; i >= 0; i--) r1[i].away];
     expect(field.toSet().length, 64);
+    // four First Four games, filed in week 35, each winner in the bracket and each loser out
+    final ff = l.thisSeasonGames.where(l.isFirstFourGame).toList();
+    expect(ff.length, 4);
+    for (final g in ff) {
+      expect(field.contains(g.result.winner), isTrue);
+      expect(field.contains(g.result.loser), isFalse);
+    }
+    final ffLosers = {for (final g in ff) g.result.loser};
+    // ...reported in Notifications
+    final story = l.news.lastWhere((n) => n.story.startsWith('First Four: '));
+    expect(l.notifications.contains(l.news.indexOf(story)), isTrue);
+    for (final g in ff) {
+      expect(story.story, contains(g.result.winner.school));
+    }
+    final entrants = {...field, ...ffLosers};
+    expect(entrants.length, 68);
     final champs = [for (final c in l.conferences) l.conferenceChampion(c.name)!];
-    expect(field.toSet().containsAll(champs), isTrue);
+    expect(entrants.containsAll(champs), isTrue);
     // at-large bids go by ranking: everyone better-ranked than the worst at-large team is in
-    final atLarge = field.where((s) => !champs.contains(s)).toList();
+    final atLarge = entrants.where((s) => !champs.contains(s)).toList();
     final worst = atLarge.map((s) => s.nationalRanking).reduce((a, b) => a > b ? a : b);
-    expect(l.schools.where((s) => s.nationalRanking < worst).every(field.contains), isTrue);
-    expect(atLarge.length, 64 - champs.length);
-    // seeds by field position, 0 outside the field
+    expect(l.schools.where((s) => s.nationalRanking < worst).every(entrants.contains), isTrue);
+    expect(atLarge.length, 68 - champs.length);
+    // seeds by bracket position, 0 outside it
     for (var i = 0; i < 64; i++) {
       expect(field[i].seed, i ~/ 4 + 1);
     }
     expect(l.schools.where((s) => !field.contains(s)).every((s) => s.seed == 0), isTrue);
     expect(
-      field.every((s) => s.tournamentAppearances == 1 && l.coachBySchool[s.id]!.tournamentAppearances == 1),
+      entrants.every((s) => s.tournamentAppearances == 1 && l.coachBySchool[s.id]!.tournamentAppearances == 1),
       isTrue,
     );
     final me = l.userSchool;
-    // (the week's awards follow the bid story, as in the original)
-    expect(
-      l.news.lastWhere((n) => n.story.contains('National Tournament.')).story,
-      field.contains(me)
-          ? 'You are a ${me.seed} seed in the National Tournament.'
-          : 'You have not received a bid to the National Tournament.',
-    );
+    if (field.contains(me)) {
+      expect(
+        l.news.lastWhere((n) => n.story.contains('National Tournament.')).story,
+        'You are a ${me.seed} seed in the National Tournament.',
+      );
+    } else if (!ffLosers.contains(me)) {
+      expect(l.news.any((n) => n.story == 'You have not received a bid to the National Tournament.'), isTrue);
+    }
+  });
+
+  test('projected seeds before selection: the same rules with the conference leaders', () {
+    final l = toWeek(20);
+    final labels = {for (final s in l.schools) s.id: l.seedLabel(s)};
+    final inField = labels.values.where((v) => RegExp(r'^\d+').hasMatch(v)).length;
+    expect(inField, 68);
+    expect(labels.values.where((v) => v.contains('First Four')).length, greaterThanOrEqualTo(8 + 4));
+    // a team ranked inside the top 64 can still be out (automatic bids take places below it)
+    for (final s in l.schools) {
+      final p = l.projectedSeed(s);
+      expect(p.seed == null, anyOf(labels[s.id] == 'Out', labels[s.id] == 'First Four Out'));
+    }
   });
 
   test('six rounds, regions stay together, one champion, rankings unfreeze at the end', () {
@@ -212,5 +244,25 @@ void main() {
     expect(find.text('Sim Tournament'), findsNothing);
     expect(find.text('Play Game'), findsNothing);
     expect(l.nationalChampion, isNotNull);
+  });
+
+  testWidgets('the bracket opens with a First Four tab of the play-in games', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    late League l;
+    await tester.runAsync(() async => l = toWeek(35));
+    final state = AppState()
+      ..seenTutorials.add('dashboard')
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const NationalTournamentScreen()));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(Tab, 'First Four'));
+    await settle(tester);
+    expect(find.textContaining('First Four · for a'), findsNWidgets(4));
   });
 }

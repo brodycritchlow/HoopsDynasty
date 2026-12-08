@@ -3,8 +3,11 @@ import 'package:material_ui/material_ui.dart';
 import 'custom_schedule_screen.dart';
 import 'recruit_filter.dart';
 import 'recruit_page.dart';
+import '../../league/league.dart';
+import '../../league/nil.dart';
 import '../../league/recruiting.dart';
 import '../../model/recruit.dart';
+import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
 import 'dashboard_tabs.dart' show openPlayer, openSchool;
@@ -15,6 +18,102 @@ import 'offseason_screens.dart' show offseasonWeekTitle;
 /// Schools and Roster. "Advance" plays a recruiting week (LoadingRecruitingAdvance "Recruiting
 /// Players..."); in week 48 "Done" signs the class (LoadingRecruitingProgress "Signing Recruits...")
 /// and starts the new season.
+/// The user's commit rows' tint: his school's colour, semi-transparent. Dark colours (navy, maroon)
+/// wash out to grey at a light tint, so they get a stronger one.
+Color commitTint(School s, {required bool dark}) {
+  final c = schoolColorSensitive(s, dark: dark);
+  final lum = c.computeLuminance();
+  return c.withValues(alpha: lum < 0.05 ? 0.45 : (lum < 0.15 ? 0.35 : 0.25));
+}
+
+/// A recruiting class in a half-page sheet (like the school sheet): the school's colours and name (tap
+/// for the school page), its class rank, commits and rating, then each commit, best first (tap for him).
+void showClassSheet(BuildContext context, School s, {int? rank}) {
+  final style = context.style;
+  final league = context.app.league!;
+  final primary = schoolPrimary(s);
+  final commits = league.committedTo(s.id)..sort((a, b) => a.natrank.compareTo(b.natrank));
+  final walkOns = commits.where((r) => league.walkOns.contains(r.id)).length;
+  showModalBottomSheet<void>(
+    context: context,
+    backgroundColor: style.backColor,
+    isScrollControlled: true,
+    builder: (ctx) => SafeArea(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(maxHeight: MediaQuery.of(ctx).size.height * 0.6),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Material(
+              color: primary,
+              child: ListTile(
+                contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                leading: SchoolAvatar(s, size: 48, white: true),
+                title: Text(s.school, style: style.bold(size: 18, color: contrastOn(primary))),
+                subtitle: Text(
+                  [
+                    if (rank != null) 'Class #$rank',
+                    '${commits.length - walkOns} commits${walkOns > 0 ? ' + $walkOns walk-on${walkOns == 1 ? '' : 's'}' : ''}',
+                    league.recruitingClassRating(s.id).toStringAsFixed(1),
+                  ].join(' · '),
+                  style: style.plain(size: 14, color: contrastOn(primary).withValues(alpha: 0.85)),
+                ),
+                trailing: Icon(Icons.arrow_forward, color: contrastOn(primary), size: 30),
+                onTap: () {
+                  Navigator.of(ctx).pop();
+                  openSchool(context, s);
+                },
+              ),
+            ),
+            Flexible(
+              child: commits.isEmpty
+                  ? Padding(
+                      padding: const EdgeInsets.all(24),
+                      child: Text('No Commitments', style: style.plain(color: style.greyText, size: 17)),
+                    )
+                  : ListView(
+                      shrinkWrap: true,
+                      padding: const EdgeInsets.only(bottom: 12),
+                      children: [
+                        for (final r in commits)
+                          ListTile(
+                            dense: true,
+                            leading: recruitAvatar(league, r, scale: 1.1),
+                            title: Text(
+                              '${recruitName(r)}${league.walkOns.contains(r.id) ? ' (walk-on)' : ''}',
+                              style: style.bold(size: 16),
+                            ),
+                            subtitle: Row(
+                              children: [
+                                RecruitStars(r, size: 13),
+                                Flexible(
+                                  child: Text(
+                                    '   ${r.position} / ${recruitHeight(r)} / ${r.weight}',
+                                    overflow: TextOverflow.ellipsis,
+                                    style: style.plain(color: style.greyText, size: 13),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            trailing: Text(
+                              r.natrank > league.recruits.length ? 'NR' : '${r.natrank} (${r.posrank})',
+                              style: style.plain(color: style.greyText, size: 15),
+                            ),
+                            onTap: () {
+                              Navigator.of(ctx).pop();
+                              openRecruit(context, r);
+                            },
+                          ),
+                      ],
+                    ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class RecruitingScreen extends StatefulWidget {
   const RecruitingScreen({super.key});
 
@@ -24,6 +123,9 @@ class RecruitingScreen extends StatefulWidget {
 
 class _RecruitingScreenState extends State<RecruitingScreen> {
   RecruitFilter _filter = RecruitFilter();
+
+  /// The lists' order (not in the original, which listed by rank only).
+  _Sort _sort = _Sort.rank;
 
   Future<void> _loading(String title, void Function() work) {
     final app = context.app;
@@ -83,6 +185,56 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
     nav.pushReplacement(MaterialPageRoute(builder: (_) => const CustomScheduleScreen()));
   }
 
+  /// The NIL header cell: where this offseason's fund came from and what is promised.
+  void _nilReport(League league) {
+    final style = context.style;
+    final r = league.userNilReport;
+    Widget row(String label, int v, {bool bold = false}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 3),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(label, style: style.plain(color: style.textColor, size: 16)),
+          ),
+          Text(nilMoney(v), style: bold ? style.bold(size: 16) : style.plain(color: style.textColor, size: 16)),
+        ],
+      ),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: style.frontColor,
+        title: Text('NIL Fund', style: style.bold(size: 20)),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            row('Collective', r['base'] ?? 0),
+            row('Home gates', r['gate'] ?? 0),
+            row('Buy games', r['buyGames'] ?? 0),
+            row('Carried over', r['carry'] ?? 0),
+            const Divider(),
+            row('Fund', league.nilFund[league.userSchoolId] ?? 0, bold: true),
+            row('Offered', league.userNilOutstanding()),
+            row('Available', league.userNilAvailable, bold: true),
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                'Offers are paid only when a recruit commits. A quarter of what is left carries into next year.',
+                style: style.plain(color: style.greyText, size: 13),
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('OK', style: style.plain()),
+          ),
+        ],
+      ),
+    );
+  }
+
   void _openRecruit(Recruit r) {
     showRecruitSheet(context, r, onChanged: () => setState(() {}));
   }
@@ -107,31 +259,77 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
             ('Scholarships', '${13 - league.scholarshipsUsed(me)}'),
             ('Prestige', '${me.prestige}'),
             ('Budget', '${league.userBudget}'),
+            ('NIL', nilMoney(league.userNilAvailable)),
           ])
             Expanded(
-              child: Column(
-                children: [
-                  Text(label, style: style.plain(color: style.greyText, size: 16)),
-                  Text(value, style: style.bold(size: 20)),
-                ],
+              child: InkWell(
+                onTap: label == 'NIL' ? () => _nilReport(league) : null,
+                child: Column(
+                  children: [
+                    Text(label, style: style.plain(color: style.greyText, size: 16)),
+                    Text(value, style: style.bold(size: 20)),
+                  ],
+                ),
               ),
             ),
         ],
       ),
     );
 
+    final mine = schoolColorSensitive(me, dark: style.dark);
+
     // _buildRecruitsRow: avatar, name (and the committed school), stars and "POS / height / weight",
     // "national rank (position rank)"; a target mark when the user spends on him
+    // the sort's values, computed only for the recruits listed
+    final interest = <int, int>{};
+    final chance = <int, double>{};
+    double chanceOf(Recruit r) => chance[r.id] ??= league.target(r, me.id) == null
+        ? 0.0
+        : recruitSchoolShares(league, r).where((e) => e.$1.id == me.id).map((e) => e.$2).firstOrNull ?? 0.0;
+    List<Recruit> sorted(List<Recruit> list) {
+      if (_sort == _Sort.interest) {
+        interest.addAll(league.userInterestScores(list.where((r) => !interest.containsKey(r.id))));
+      }
+      int byRank(Recruit a, Recruit b) => a.natrank.compareTo(b.natrank);
+      int then(int c, Recruit a, Recruit b) => c != 0 ? c : byRank(a, b);
+      return list..sort(
+        (a, b) => switch (_sort) {
+          _Sort.rank => byRank(a, b),
+          _Sort.interest => then(interest[b.id]!.compareTo(interest[a.id]!), a, b),
+          _Sort.chance => then(chanceOf(b).compareTo(chanceOf(a)), a, b),
+          _Sort.overall => then(b.overall.compareTo(a.overall), a, b),
+          _Sort.potential => then(b.pot.compareTo(a.pot), a, b),
+        },
+      );
+    }
+
+    /// The row's right-hand value for the current sort.
+    String sortValue(Recruit r) => switch (_sort) {
+      _Sort.rank => '${r.natrank} (${r.posrank})',
+      _Sort.interest => 'Int. ${interest[r.id] ?? league.userInterestScores([r])[r.id]}',
+      _Sort.chance => sharePercent(chanceOf(r)),
+      _Sort.overall => 'OVR ${ratingDisplay(r.overall, overall: true)}',
+      _Sort.potential => 'POT ${ratingDisplay(r.pot)}',
+    };
+
+    // a recruit the user pursued who signed elsewhere (walk-ons are not lost recruits)
+    bool isLost(Recruit r) =>
+        r.isCommitted && r.committed != me.id && !league.walkOns.contains(r.id) && league.userPursued(r);
+
     Widget recruitRow(Recruit r) {
       final t = league.target(r, league.userSchoolId);
       final committedTo = r.isCommitted ? league.schoolById[r.committed] : null;
       final mineCommit = committedTo?.id == league.userSchoolId;
+      final lostCommit = committedTo != null && !mineCommit && isLost(r);
+      // the user's commits: the whole row tinted with the school colour, text as usual
+      final fill = mineCommit ? commitTint(me, dark: style.dark) : null;
       return ListTile(
+        tileColor: fill,
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
         leading: recruitAvatar(league, r, scale: 1.3),
         title: Text(
-          '${r.name}${committedTo == null ? '' : ' (${committedTo.abbr})'}',
-          style: style.bold(size: 18, color: mineCommit ? OriginalStyle.cdPrimary : null),
+          '${recruitName(r)}${committedTo == null ? '' : ' (${committedTo.abbr})'}',
+          style: style.bold(size: 18, color: lostCommit ? Colors.red : null),
         ),
         subtitle: Row(
           children: [
@@ -152,17 +350,17 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
               const Icon(Icons.gps_fixed, size: 16, color: OriginalStyle.cdPrimary),
               const SizedBox(width: 6),
             ],
-            Text('${r.natrank} (${r.posrank})', style: style.plain(color: style.greyText, size: 16)),
+            Text(sortValue(r), style: style.plain(color: style.greyText, size: 16)),
           ],
         ),
         onTap: () => _openRecruit(r),
       );
     }
 
-    List<Recruit> filtered(Iterable<Recruit> list) => [
+    List<Recruit> filtered(Iterable<Recruit> list) => sorted([
       for (final r in list)
         if (_filter.matches(league, r)) r,
-    ]..sort((a, b) => a.natrank.compareTo(b.natrank));
+    ]);
 
     Widget listOrEmpty(List<Recruit> list, String empty) => list.isEmpty
         ? Center(
@@ -178,9 +376,20 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
     // every recruit; "Non-Committed" in the filter hides the ones who have committed
     final uncommitted = filtered(league.recruits);
     final targets = filtered(league.recruits.where((r) => !r.isCommitted && (league.target(r, me.id)?.quota ?? 0) > 0));
-    final commits = filtered(league.committedTo(me.id));
-    final bySchool = [...league.schools]
-      ..sort((a, b) => league.recruitingClassRating(b.id).compareTo(league.recruitingClassRating(a.id)));
+    // the Commits tab ignores the filter (Non-Committed / Affordable would hide the user's own commits);
+    // recruits the user pursued who signed elsewhere follow under "Lost"
+    final commits = sorted([...league.committedTo(me.id)]);
+    final lost = [
+      for (final r in league.recruits)
+        if (isLost(r)) r,
+    ]..sort((a, b) => a.natrank.compareTo(b.natrank));
+    // the recruiting class rankings (Schools tab, review week only): each rating computed once
+    final classRating = review
+        ? {for (final s in league.schools) s.id: league.recruitingClassRating(s.id)}
+        : const <int, double>{};
+    final bySchool = review
+        ? ([...league.schools]..sort((a, b) => classRating[b.id]!.compareTo(classRating[a.id]!)))
+        : const <School>[];
     final roster = [...league.rosters[me.id]!]
       ..sort(
         (a, b) => a.positionid != b.positionid ? a.positionid.compareTo(b.positionid) : b.overall.compareTo(a.overall),
@@ -208,6 +417,16 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
               centerTitle: true,
               title: Text(offseasonWeekTitle(league.userWeek), style: style.plain(color: style.textColor, size: 22)),
               actions: [
+                PopupMenuButton<_Sort>(
+                  tooltip: 'Sort',
+                  icon: Icon(Icons.sort, size: 30, color: _sort == _Sort.rank ? null : OriginalStyle.cdPrimary),
+                  initialValue: _sort,
+                  onSelected: (v) => setState(() => _sort = v),
+                  itemBuilder: (_) => [
+                    for (final v in _Sort.values)
+                      CheckedPopupMenuItem(value: v, checked: v == _sort, child: Text(v.label)),
+                  ],
+                ),
                 IconButton(
                   tooltip: 'Filter',
                   icon: Icon(_filter.isDefault ? Icons.filter_list : Icons.filter_alt, size: 30),
@@ -241,7 +460,21 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                     children: [
                       listOrEmpty(uncommitted, 'No Matching Recruits'),
                       listOrEmpty(targets, 'No Targeted Recruits'),
-                      listOrEmpty(commits, 'No Commitments'),
+                      commits.isEmpty && lost.isEmpty
+                          ? listOrEmpty(commits, 'No Commitments')
+                          : ListView(
+                              padding: const EdgeInsets.only(bottom: 96),
+                              children: [
+                                style.section(
+                                  title: 'Committed',
+                                  children: commits.isEmpty
+                                      ? [ListTile(title: Text('No Commitments', style: style.plain(size: 16)))]
+                                      : [for (final r in commits) recruitRow(r)],
+                                ),
+                                if (lost.isNotEmpty)
+                                  style.section(title: 'Lost', children: [for (final r in lost) recruitRow(r)]),
+                              ],
+                            ),
                       if (review)
                         ListView(
                           padding: const EdgeInsets.only(bottom: 96),
@@ -255,19 +488,17 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                                     leading: SizedBox(width: 30, child: Text('${i + 1}', style: style.bold(size: 15))),
                                     title: Text(
                                       s.school,
-                                      style: style
-                                          .bold(size: 16)
-                                          .copyWith(color: s.id == me.id ? OriginalStyle.cdPrimary : null),
+                                      style: style.bold(size: 16).copyWith(color: s.id == me.id ? mine : null),
                                     ),
                                     subtitle: Text(
                                       '${league.committedTo(s.id).length} commits',
                                       style: style.plain(size: 13),
                                     ),
                                     trailing: Text(
-                                      league.recruitingClassRating(s.id).toStringAsFixed(3),
+                                      (classRating[s.id] ?? league.recruitingClassRating(s.id)).toStringAsFixed(1),
                                       style: style.plain(color: style.textColor, size: 14),
                                     ),
-                                    onTap: () => openSchool(context, s),
+                                    onTap: () => showClassSheet(context, s, rank: i + 1),
                                   ),
                               ],
                             ),
@@ -315,4 +546,16 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
       ),
     );
   }
+}
+
+/// The recruiting lists' sort orders.
+enum _Sort {
+  rank('Rank'),
+  interest('Interest in You'),
+  chance('Your Chance'),
+  overall('Overall'),
+  potential('Potential');
+
+  const _Sort(this.label);
+  final String label;
 }

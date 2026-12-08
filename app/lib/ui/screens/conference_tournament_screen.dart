@@ -4,6 +4,7 @@ import 'box_score_screen.dart';
 import 'game_preview_screen.dart';
 import '../../create/schedule_create.dart';
 import '../../league/league.dart';
+import '../../league/selection.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -12,7 +13,7 @@ import 'dashboard_tabs.dart' show openGame, openSchool;
 /// Shared bracket layout for ConferenceTournament and Tournament (national): one tab per round,
 /// opening on the current round; unplayed rounds show "--" placeholder games.
 class _Bracket {
-  const _Bracket({
+  _Bracket({
     required this.title,
     required this.tabs,
     required this.firstWeek,
@@ -30,15 +31,19 @@ class _Bracket {
   final String Function(int round, int n) futureTitle;
   final int Function(School) seedOf;
   final List<Matchup> Function(int round, List<Matchup> games)? order;
+
+  /// Tabs before round 1 (the national tournament's First Four).
+  List<(String, Widget)> preTabs = const [];
 }
 
 Widget _bracketScaffold(BuildContext context, _Bracket b) {
   final style = context.style;
   final league = context.app.league!;
   final n = b.tabs.length;
+  final pre = b.preTabs;
   return DefaultTabController(
-    length: n,
-    initialIndex: (league.userWeek - b.firstWeek).clamp(0, n - 1),
+    length: pre.length + n,
+    initialIndex: pre.length + (league.userWeek - b.firstWeek).clamp(0, n - 1),
     child: Scaffold(
       backgroundColor: style.backColor,
       appBar: AppBar(
@@ -57,11 +62,15 @@ Widget _bracketScaffold(BuildContext context, _Bracket b) {
           unselectedLabelColor: style.greyText,
           labelStyle: style.bold(size: 15),
           unselectedLabelStyle: style.plain(size: 15),
-          tabs: [for (final t in b.tabs) Tab(text: t)],
+          tabs: [
+            for (final (t, _) in pre) Tab(text: t),
+            for (final t in b.tabs) Tab(text: t),
+          ],
         ),
       ),
       body: TabBarView(
         children: [
+          for (final (_, body) in pre) body,
           for (var r = 1; r <= n; r++)
             if (r <= b.rounds.length)
               ListView(
@@ -154,21 +163,80 @@ class NationalTournamentScreen extends StatelessWidget {
     return _bracketScaffold(
       context,
       _Bracket(
-        title: 'National Tournament',
-        tabs: const [
-          'First Round',
-          'Second Round',
-          'Super Sixteen',
-          'Excellent Eight',
-          'Finishing Four',
-          'Terrific Two',
+          title: 'National Tournament',
+          tabs: const [
+            'First Round',
+            'Second Round',
+            'Super Sixteen',
+            'Excellent Eight',
+            'Finishing Four',
+            'Terrific Two',
+          ],
+          firstWeek: conferenceChampionshipWeek + 1,
+          rounds: league.nationalTournament,
+          gameTitle: League.nationalGameTitle,
+          futureTitle: futureTitle,
+          seedOf: (s) => s.seed,
+        )
+        ..preTabs = [
+          if (league.thisSeasonGames.any(league.isFirstFourGame))
+            ('First Four', _FirstFour(games: league.thisSeasonGames.where(league.isFirstFourGame).toList())),
         ],
-        firstWeek: conferenceChampionshipWeek + 1,
-        rounds: league.nationalTournament,
-        gameTitle: League.nationalGameTitle,
-        futureTitle: futureTitle,
-        seedOf: (s) => s.seed,
-      ),
+    );
+  }
+}
+
+/// The First Four (not in the original): the four play-in games, played at selection; each winner's
+/// seed is the line it plays on.
+class _FirstFour extends StatelessWidget {
+  const _FirstFour({required this.games});
+  final List<PlayedGame> games;
+
+  @override
+  Widget build(BuildContext context) {
+    final style = context.style;
+    final league = context.app.league!;
+    final original = style.mode == UiMode.original;
+    return ListView(
+      children: [
+        for (final g in games)
+          Card(
+            color: style.frontColor,
+            elevation: original ? 6 : 1,
+            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+            child: Column(
+              children: [
+                ListTile(
+                  dense: true,
+                  title: Text('First Four · for a ${g.result.winner.seed} seed', style: style.plain(size: 15)),
+                  trailing: IconButton(
+                    tooltip: 'Box Score',
+                    icon: Icon(Icons.article_outlined, color: style.greyText),
+                    onPressed: () =>
+                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: g))),
+                  ),
+                ),
+                for (final (s, pts) in [(g.result.home, g.result.homeScore), (g.result.away, g.result.awayScore)])
+                  ListTile(
+                    dense: true,
+                    leading: SchoolAvatar(s, size: 36, eliminated: !g.wonBy(s.id)),
+                    title: Text(
+                      s.school,
+                      overflow: TextOverflow.ellipsis,
+                      style: (g.wonBy(s.id) ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17))
+                          .copyWith(color: s.id == league.userSchoolId ? schoolPrimary(s) : null),
+                    ),
+                    trailing: Text(
+                      '$pts',
+                      style: g.wonBy(s.id) ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17),
+                    ),
+                    onTap: () => openSchool(context, s),
+                  ),
+              ],
+            ),
+          ),
+      ],
     );
   }
 }

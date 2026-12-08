@@ -314,6 +314,33 @@ void showHallOfFamer(BuildContext context, HallOfFamer h) {
   return (w, l);
 }
 
+/// The head-to-head records the school and coach pages show (DBHelper.getUserRecordVersusSchool /
+/// getUserRecordVersusCoach): from the user's side, [program] is the user's current school, [coach] the
+/// user's current coach and [user] every coach the user has played as (retiring and continuing as a new
+/// coach keeps adding to it); against [schoolId] (any coach of it) or, with [vsCoach], only the games
+/// that coach of it coached.
+({(int, int) program, (int, int) coach, (int, int) user}) headToHead(League l, int schoolId, {int? vsCoach}) {
+  final coachAt = <int, int>{
+    for (final h in l.schoolHistory) h.school * 10000 + h.season: h.coach,
+    for (final s in l.schools)
+      if (l.coachBySchool[s.id] case final c?) s.id * 10000 + l.userSeason: c.id,
+  };
+  final me = l.userSchoolId, myCoach = l.userCoach.id;
+  var pw = 0, pl = 0, cw = 0, cl = 0, uw = 0, ul = 0;
+  for (final g in l.games) {
+    if (!g.involves(schoolId)) continue;
+    final them = schoolId, us = g.home.id == them ? g.away.id : g.home.id;
+    if (us == them) continue;
+    if (vsCoach != null && coachAt[them * 10000 + g.season] != vsCoach) continue;
+    final won = g.wonBy(us);
+    if (us == me) won ? pw++ : pl++;
+    final ourCoach = coachAt[us * 10000 + g.season];
+    if (ourCoach == myCoach) won ? cw++ : cl++;
+    if (ourCoach != null && l.userCoachIds.contains(ourCoach)) won ? uw++ : ul++;
+  }
+  return (program: (pw, pl), coach: (cw, cl), user: (uw, ul));
+}
+
 /// Who coached [schoolId] in [season] (history rows; the current coach this season).
 int? coachOf(League league, int schoolId, int season) {
   if (season == league.userSeason) return league.coachBySchool[schoolId]?.id;

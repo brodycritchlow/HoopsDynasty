@@ -9,6 +9,7 @@ import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/league/save_store.dart';
 import 'package:campus_dynasty/news/news_ai.dart';
+import 'package:campus_dynasty/engine/game_engine.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 void main() {
@@ -165,5 +166,38 @@ void main() {
     same(); // last season's games are now archived (other schools' player lines dropped)
     l.simWeek();
     same();
+  });
+
+  test('trimming games in memory changes nothing a save keeps (and frees the rest)', () {
+    final l = League.create(data, userSchoolId: 3, seed: 12);
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    final me = l.userSchoolId;
+    // other schools' play-by-play is gone once played; the user's stays
+    expect(l.games.where((g) => !g.involves(me)).every((g) => g.result.feed.isEmpty), isTrue);
+    expect(l.games.where((g) => g.involves(me)).every((g) => g.result.feed.isNotEmpty), isTrue);
+    final before = jsonEncode(leagueToSave(l));
+    // next season: last season's other games lose their player lines in memory, as in the save
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers();
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+    }
+    l
+      ..coachRecruitingUpdate()
+      ..newSeason();
+    final saved = jsonEncode(leagueToSave(l));
+    l.simWeek();
+    final old = l.games.where((g) => g.season == 1 && !g.involves(me));
+    expect(old.every((g) => g.result.playerBox.values.every((b) => identical(b, zeroBox))), isTrue);
+    // a save of the trimmed league holds exactly the old games it held before the trim
+    final after = leagueToSave(l)['games'] as List;
+    final was = (jsonDecode(saved) as Map<String, dynamic>)['games'] as List;
+    expect(jsonEncode(after.take(was.length).toList()), jsonEncode(was));
+    expect(before.isNotEmpty, isTrue);
   });
 }

@@ -9,7 +9,13 @@ simpler form · **[Missing]** not ported yet · **[Differs]** deliberately not l
 
 ## Game engine and season
 
-- **[Check] Starters' rebounds / free throws may run low.** The recorded ARI–UTU game (70–65) had ARI's
+- **[Differs] Shooting fouls are calibrated** (`GameEngine.shootingFoulScale = 1.75` on the inside /
+  mid-range shooting-foul rolls, `shotMakeScale = 0.94` on field-goal makes so scoring stays at the
+  original's recorded 136 a game): the decoded rates gave ~12 FTA and 13 fouls a team (college ~19 / 17;
+  the recorded ARI starters alone had 26 FTA); now ~19 FTA, 16 fouls, 71 points, FG% 43. Team scores
+  under 50 are ~20% rarer; the rest of the low tail is cold shooting, as in the original. A missed
+  and-one free throw was also counted as three attempts in the box score (lift bug, fixed).
+- **[Check] Starters' rebounds / free throws may run low** (see the calibration above). The recorded ARI–UTU game (70–65) had ARI's
   starters at 38 rebounds and 26 FTA, each inside only ~1% of simulated games
   (`app/test/calibration_test.dart` prints a warning). More Team Stats screenshots from the original
   would show whether it's a real difference. Data file: `app/test/calibration/original_games.json`.
@@ -17,6 +23,14 @@ simpler form · **[Missing]** not ported yet · **[Differs]** deliberately not l
   and then wrote `count + 1` to the database, so after a reload each counted twice.
 - **[Differs] Random stream after loading a save** is re-seeded from (league seed, season, week), so a
   reloaded game plays on reproducibly but not as it would have without saving.
+
+- **[Differs] National tournament field is 68 with a First Four** (`app/lib/league/selection.dart`):
+  every conference champion plus the best-ranked rest; the four lowest at-large teams and the four
+  lowest automatic bids play the First Four at selection (filed in week 35) for the last four bracket
+  slots. The original took the top 64 and swapped champions in (fine with 16 conferences, but ~31 left
+  the at-large cut in the 40s). Projected seeds use the same rules with today's conference leaders and
+  show "11 (First Four)", "First Four Out" or "Out" (the original projected anyone in the top 64).
+  A user in the First Four has that game simulated (it is played at selection, not live).
 
 ## News (Enhanced News / AI stories)
 
@@ -64,7 +78,28 @@ simpler form · **[Missing]** not ported yet · **[Differs]** deliberately not l
   term stays far below the interest term (~0.5), so a full-budget recruit who likes another school more
   usually goes there. Points only dominate near 225/week. Unresolved: either a misread not yet found, or
   the memory is of low-prestige seasons (bigger boost) / recruits who already liked the user.
-- **[Differs] Walk-ons are signed on signing day** (Done → coachRecruitingUpdate → signWalkOns), not in
+- **[Differs] NIL (not in the original, `app/lib/league/nil.dart`)**: every school has a dollar fund
+  refilled at the start of recruiting: a collective ($100K + $6M × (prestige/100)³, ±20%/+40% with
+  wins, +5% a tournament round), home gates ($10K + $120K × (prestige/100)² a home game), buy-game
+  guarantees, and a quarter of what was left. Offers are paid only on commit; one at market value
+  (~$1.2M for #1, ~$500K at #50) multiplies the school's decision weight by 2.2 (up to 3.4 at 2× value)
+  before it is squared. Computer schools offer by target score (1.5× their fund in total, 1.5× value
+  each). The low-prestige user's two catch-up boosts are halved (`underdogBoost = 0.5`).
+- **[Differs] Retention and transfers (not in the original, `app/lib/league/transfers.dart`)**: after
+  the draft the funds are refilled and every returning scholarship player gets a transfer risk: 48 + 22
+  behind the top two at his position (+10 behind the top three) + 12 with no NIL deal + up to 12 for
+  how far his deal is below his value, − loyalty (±10), − wins (±8), − 8 for a senior-to-be; paid his
+  ask, the NIL terms go and the rest is ×0.6 (2-90%). Calibrated to Division I (~2,000 entrants a year,
+  5-6 a team): ~5.4 a team the first year, ~4 later as deals accumulate; ~75% sign elsewhere, mostly at a
+  bigger program. The user sees everyone at 25%+ (or asking for NIL) on the Retention screen; computer
+  schools pay asks with up to 40% of their fund. Leavers join the recruiting class as transfers (TR),
+  ranked in by composite and recruited like anyone (never by the school they left); a commit moves the
+  player himself; on signing day an unsigned one goes home, or leaves the game if home is full.
+- **[Differs] Buy games (not in the original)**: a non-conference home game of a prestige 60+ program
+  against a school 20+ prestige lower; the host pays $30K + $1.5K per prestige point of difference, settled in the next NIL
+  fund. Programs of prestige 60+ seek one a third of their non-conference weeks; Custom Schedule lets
+  the user pick each week's venue (the original alternated it).
+ (Done → coachRecruitingUpdate → signWalkOns), not in
   the last recruiting week as in the original, so they never show during recruiting or the review.
 - **[Differs] Final-week fallback** (an unrecruited prospect goes to a school short at his position) now
   skips schools with no scholarship left; before, 1-19 schools a season ended at 14 scholarships.
@@ -206,3 +241,8 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   `integration_test` dev dependency (the Nix SDK has no `packages/integration_test/android`), and it
   needs a JDK (none is installed; JDK 17 was used from `nix shell nixpkgs#jdk17`). Enhanced News is
   iOS-only (Apple Foundation Models); on Android the template stories are used.
+
+- **[Differs] Rivalry pressure (not in the original)**: a coach's record against his school's
+  conference arch rival and national rival over his tenure moves his fire rating 25 a net game (±250),
+  and 3+ years in, winning 25% or less of 6+ rivalry games puts him on the hot seat unless the season
+  had 25+ wins (the user gets a news line). Firing itself still needs the original's bad season.
