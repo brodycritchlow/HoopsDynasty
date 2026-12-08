@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'legacy.dart';
 import '../create/league_create.dart';
 import '../create/player_create.dart';
+import '../create/rivals.dart';
 import '../create/schedule_create.dart';
 import '../model/coach.dart';
 import '../model/player.dart';
@@ -16,6 +17,8 @@ import 'league.dart';
 import 'nil.dart';
 import 'transfers.dart';
 import 'rankings.dart';
+import 'realignment.dart';
+import 'rivalry_heat.dart';
 import 'recruiting.dart';
 
 /// The offseason (offseason.dart and the Loading*Progress screens in main.dart), week by week:
@@ -39,6 +42,14 @@ extension Offseason on League {
     final r = last.week - conferenceChampionshipWeek;
     if (r < 0) return 0;
     return r == 6 && last.wonBy(s.id) ? 7 : r;
+  }
+
+  /// The First Four: 0 not in it, 1 won it, 2 lost it.
+  int firstFourResult(School s) {
+    final m = firstFourOf(s.id);
+    final g = m == null ? null : firstFourGame(m);
+    if (g == null) return 0;
+    return g.wonBy(s.id) ? 1 : 2;
   }
 
   /// Conference tournament finish: 0 none, 1-4 the round of its last conference-tournament game, 5 champion.
@@ -133,9 +144,14 @@ extension Offseason on League {
           nationalRank: s.nationalRanking,
           prestigeBefore: before,
           prestigeAfter: s.prestige,
+          firstFour: firstFourResult(s),
         ),
       );
     }
+    // conference moves: due ones are made (the season's history above keeps the old conference)
+    offseasonRealignment();
+    // rivalry heat: the season's games, then new national rivals (scheduled from next season)
+    offseasonRivalries();
     // the user's upgrade points are earned from the season just finished
     userUpgradePoints = coachUpgradePoints(userSchool).values.fold(0, (a, b) => a + b);
     userUpgradeSpent.clear();
@@ -605,12 +621,18 @@ extension Offseason on League {
         ..ssnl = 0
         ..seed = 0;
     }
+    // signing day's recruiting battles
+    recruitingRivalries();
+    // custom universes made before national rivals were generated get them now
+    if (data.isCustom && schools.every((s) => s.nationalRival < 0)) NationalRivals.assign(schools, data);
     schedule = ScheduleFactory(rng)
         .create(schools, liteMode: options.liteMode, user: userSchool, custom: custom, customHome: customHome);
     recordBuyGames();
     pruneNilDeals();
     conferenceTournament.clear();
     nationalTournament.clear();
+    firstFour.clear();
+    firstFourPlayed = true;
 
     // rankings for the new season (week counts as 1 in schoolRating from week 42 on)
     final idx = SeasonIndex(this);

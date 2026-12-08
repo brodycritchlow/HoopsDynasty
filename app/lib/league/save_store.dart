@@ -217,7 +217,6 @@ class SaveStore {
       final f = _resultsFile(d, id, season);
       if (f.existsSync()) l.archivedResults[season] = SeasonResults.fromBytes(season, await f.readAsBytes());
     }
-    l.archivedSeasonsToRead.clear();
     return l;
   }
 

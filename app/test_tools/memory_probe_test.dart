@@ -51,8 +51,10 @@ void main() {
       final save = spliceSave(jsonEncode(parts.rest), parts.games, parts.formerPlayers);
       final gz = gzip.encode(utf8.encode(save));
       // ignore: avoid_print
-      print('season $season: games ${l.games.length}, rss ${ProcessInfo.currentRss >> 20} MB (max ${ProcessInfo.maxRss >> 20}), '
-          'save ${save.length >> 20} MB raw / ${gz.length >> 20} MB gz');
+      print(
+        'season $season: games ${l.games.length}, rss ${ProcessInfo.currentRss >> 20} MB (max ${ProcessInfo.maxRss >> 20}), '
+        'save ${save.length >> 20} MB raw / ${gz.length >> 20} MB gz',
+      );
       l.newSeason();
     }
   }, timeout: const Timeout(Duration(minutes: 30)));

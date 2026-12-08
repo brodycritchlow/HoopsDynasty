@@ -32,7 +32,9 @@ void main() {
       }
     }
     final big = Platform.environment['BIG'] == '1';
-    final l = big ? League.create(data.withSchools(rows), userSchoolId: 5, seed: 3) : League.create(data, userSchoolId: 7, seed: 77);
+    final l = big
+        ? League.create(data.withSchools(rows), userSchoolId: 5, seed: 3)
+        : League.create(data, userSchoolId: 7, seed: 77);
     for (var season = 1; season <= 3; season++) {
       while (l.canSimWeek) {
         l.simWeek();
@@ -63,8 +65,10 @@ void main() {
       // ignore: avoid_print
       print('season $season fingerprint $fp');
       // ignore: avoid_print
-      print('season $season recruits ${l.recruits.length} history ${l.playerHistory.length}: departures+retention $a, '
-          'portal+targets $d, weeks $weeks, signing $e (ms)');
+      print(
+        'season $season recruits ${l.recruits.length} history ${l.playerHistory.length}: departures+retention $a, '
+        'portal+targets $d, weeks $weeks, signing $e (ms)',
+      );
       l.newSeason();
     }
   }, timeout: const Timeout(Duration(minutes: 20)));

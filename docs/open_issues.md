@@ -263,3 +263,73 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   recruit or walk-on could take the id of a player who had just left (two duplicates on rosters in the
   first season), mixing their history, career record and box scores. The league now keeps the last id
   handed out. Collisions already in an older save stay.
+- **[Differs] National ranking = preseason poll, then NET (not in the original)**: the original ranked
+  all season by schoolRating, which counted the head coach's offense/defense ratings at full weight every
+  week (a 20-10 team with a 93/92 coach sat #5; a 29-1 team with a 61/43 coach #28, and a 30-3 Big 12
+  team missed the tournament at #50). Now weeks 1-5 use schoolRating without the coach (roster, program
+  and early results), and from week 6 the ranking is the NET (league/net.dart), results only: half
+  adjusted net efficiency (points per 100 possessions, corrected for opponent and home court, iterated),
+  half a team value index (a win is worth the opponent's strength, raised away and lowered at home; a
+  loss costs the rest). It keeps updating through both tournaments (the original froze it and gave
+  tournament teams a final-week bonus). Selection, seeding, the quadrants, prestige, job security,
+  recruiting and awards all read it.
+- **[Differs] First Four as its own round**: selection no longer plays it. At the start of week 35 the
+  four play-in games are a round of their own (Play / Sim for the user's, Sim First Four otherwise, a
+  First Four tab that opens first in the bracket, "A / B" in the waiting First Round slots); then the
+  First Round. Both schools of a pair carry the slot's seed ("16 (First Four)" until played). Season
+  history says "First Four" for a play-in loss, and a First Four win counts in the tournament record.
+
+## Conference realignment (`app/lib/league/realignment.dart`)
+
+- **[Differs] Conference realignment (not in the original).** At the end of a season (week 41) a
+  program with 2+ tournament bids and a top-15% average national rank over the last 3 seasons can move
+  up to the strongest conference at least 5 prestige above its own whose prestige it matches; that
+  conference's weakest member (bottom quarter of the standings, no bid in 3 seasons, never the user's
+  school) takes its place, so conference sizes and the 16-school schedule are unchanged. At most one
+  wave every 5 seasons, none before season 4, a 50% chance when candidates exist, at most 2 swaps
+  (each conference in one). Moves are announced (news + Notifications) and take effect after one
+  lame-duck season; the two schools trade conference arch rivals (each school's old arch rival becomes
+  its national rival, so the regional rivalry is still played in rivalry week), and a swap that would put national
+  rivals in one conference is skipped. Conference prestige and bounds stay with the conference.
+  The user's school can be moved up (the AD's decision, no prompt). A 30-season probe
+  (`test_tools/realignment_probe_test.dart`) had waves in years 5, 13, 20 and 26, 8 schools moved.
+  History stays attributed: `conferenceIn(school, season)` undoes later moves (conference page History).
+
+- **[Differs] Postseason rivalry games weigh more on the coach** (`rivalryWeight` in carousel.dart):
+  regular season 1, conference tournament 3, National Tournament (First Four included) 4, in the
+  rivalry pressure on the fire rating (25 a weighted net game, now capped at ±300) and in the
+  "losing the rivalry" hot-seat rule. The shown rivalry record stays unweighted. Job Security names a
+  postseason elimination by a rival, and the hot-seat news cites it first.
+
+## National rivals (`app/lib/create/rivals.dart`)
+
+- **[Differs] Custom universes get national rivals.** The original left a custom school without one
+  unless the file named `ooc_rival:`. Now, after the named ones, nearby schools in different
+  conferences are paired (cost: 1 per 100 miles + 1 per 4 prestige apart, max 450 miles) until ~40%
+  of schools have one, as in the built-in universe (104 of 256; 65% same-state pairs, ours ~76%).
+  Custom saves made before this, with no national rivals at all, get them at the next new season.
+- **[Differs] Edit School has a National Rival picker** (other conferences, nearest first; the old
+  partners are left without one). It shows in rivalry week from the next season's schedule.
+
+## Rivalry heat (`app/lib/league/rivalry_heat.dart`)
+
+- **[Differs] National rivals change in play.** Out-of-conference pairs build heat from National
+  Tournament meetings (3 + 0.5 a round, +0.75 if close), close (5 or fewer) or upset (15+ prestige)
+  non-conference games, the national rivals' rivalry-week game (+1), coaches leaving one school for
+  another (+3, the user too), arch rivals split by realignment (+6) and 4-5 star recruits won over an
+  out-of-conference runner-up (+0.5); x1.5 same state, x1.25 within 300 miles, x0.75 over 700; heat
+  cools x0.75 a season; current national rivals keep at least 4.5. At week 41 the hottest pair with
+  5.5+ becomes national rivals (one a season) if it beats each school's current rivalry by 1.5x + 1;
+  the old partners are left without one. Conference arch rivals never change this way.
+  30-season probes: 4-6 new national rivalries, classic in-state pairs held.
+- The user gets a Notification when a rivalry of his school passes 3 (brewing), 5 (heating up) or
+  8 (red hot), right after the game / move / signing that did it, once per level until it cools 2
+  below; his current national rival only at red hot.
+- Older saves rebuild heat once from all past results (archive included) and each coach's last move,
+  cooled by age; it matches live play (test/rivalry_heat_test.dart).
+- **[Differs] Rivalries page** (drawer, after History; `ui/screens/rivalries_screen.dart`). The
+  user's tab: arch rival (fixed) and national rival with its heat, then every out-of-conference school
+  with 1+ heat (level, series, distance, who it is already paired with) and a bar towards the heat
+  it needs to form (`formsAt`: 5.5, or 1.5x + 1 of either school's current rivalry). Nation tab: the
+  25 hottest unpaired pairs, the latest formed rivalries (from news), every national rivalry by heat.
+  A ? dialog lists what builds heat.

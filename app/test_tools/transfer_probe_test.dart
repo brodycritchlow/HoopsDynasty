@@ -28,18 +28,24 @@ void main() {
       l.startRecruiting();
       final entrants = l.recruits.where((r) => r.isTransfer).toList();
       // ignore: avoid_print
-      print('season $season: entrants ${entrants.length} (${(entrants.length / l.schools.length).toStringAsFixed(1)}/team; '
-          'AI $ai) user listed $asks; top transfer rank ${entrants.map((r) => r.natrank).fold(9999, (a, b) => a < b ? a : b)}; '
-          'transfers in top 100: ${entrants.where((r) => r.natrank <= 100).length}; ${sw.elapsedMilliseconds}ms');
+      print(
+        'season $season: entrants ${entrants.length} (${(entrants.length / l.schools.length).toStringAsFixed(1)}/team; '
+        'AI $ai) user listed $asks; top transfer rank ${entrants.map((r) => r.natrank).fold(9999, (a, b) => a < b ? a : b)}; '
+        'transfers in top 100: ${entrants.where((r) => r.natrank <= 100).length}; ${sw.elapsedMilliseconds}ms',
+      );
       while (l.inRecruiting) {
         l.advanceRecruitingWeek();
       }
       final signed = entrants.where((r) => r.isCommitted).length;
-      final up = entrants.where((r) => r.isCommitted && l.schoolById[r.committed]!.prestige > l.schoolById[r.transferFrom]!.prestige).length;
+      final up = entrants
+          .where((r) => r.isCommitted && l.schoolById[r.committed]!.prestige > l.schoolById[r.transferFrom]!.prestige)
+          .length;
       l.coachRecruitingUpdate();
       final maxSch = l.schools.map((s) => l.scholarshipsUsed(s)).reduce((a, b) => a > b ? a : b);
       // ignore: avoid_print
-      print('  signed $signed (moving up $up), returned ${entrants.length - signed}; portal left ${l.portalPlayers.length}; max scholarships $maxSch');
+      print(
+        '  signed $signed (moving up $up), returned ${entrants.length - signed}; portal left ${l.portalPlayers.length}; max scholarships $maxSch',
+      );
       l.newSeason();
     }
   }, timeout: const Timeout(Duration(minutes: 20)));

@@ -4,7 +4,6 @@ import 'box_score_screen.dart';
 import 'game_preview_screen.dart';
 import '../../create/schedule_create.dart';
 import '../../league/league.dart';
-import '../../league/selection.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -43,7 +42,9 @@ Widget _bracketScaffold(BuildContext context, _Bracket b) {
   final pre = b.preTabs;
   return DefaultTabController(
     length: pre.length + n,
-    initialIndex: pre.length + (league.userWeek - b.firstWeek).clamp(0, n - 1),
+    initialIndex: b.preTabs.isNotEmpty && league.firstFourPending
+        ? 0
+        : pre.length + (league.userWeek - b.firstWeek).clamp(0, n - 1),
     child: Scaffold(
       backgroundColor: style.backColor,
       appBar: AppBar(
@@ -179,64 +180,23 @@ class NationalTournamentScreen extends StatelessWidget {
           seedOf: (s) => s.seed,
         )
         ..preTabs = [
-          if (league.thisSeasonGames.any(league.isFirstFourGame))
-            ('First Four', _FirstFour(games: league.thisSeasonGames.where(league.isFirstFourGame).toList())),
-        ],
-    );
-  }
-}
-
-/// The First Four (not in the original): the four play-in games, played at selection; each winner's
-/// seed is the line it plays on.
-class _FirstFour extends StatelessWidget {
-  const _FirstFour({required this.games});
-  final List<PlayedGame> games;
-
-  @override
-  Widget build(BuildContext context) {
-    final style = context.style;
-    final league = context.app.league!;
-    final original = style.mode == UiMode.original;
-    return ListView(
-      children: [
-        for (final g in games)
-          Card(
-            color: style.frontColor,
-            elevation: original ? 6 : 1,
-            margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
-            child: Column(
-              children: [
-                ListTile(
-                  dense: true,
-                  title: Text('First Four · for a ${g.result.winner.seed} seed', style: style.plain(size: 15)),
-                  trailing: IconButton(
-                    tooltip: 'Box Score',
-                    icon: Icon(Icons.article_outlined, color: style.greyText),
-                    onPressed: () =>
-                        Navigator.of(context).push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: g))),
-                  ),
-                ),
-                for (final (s, pts) in [(g.result.home, g.result.homeScore), (g.result.away, g.result.awayScore)])
-                  ListTile(
-                    dense: true,
-                    leading: SchoolAvatar(s, size: 36, eliminated: !g.wonBy(s.id)),
-                    title: Text(
-                      s.school,
-                      overflow: TextOverflow.ellipsis,
-                      style: (g.wonBy(s.id) ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17))
-                          .copyWith(color: s.id == league.userSchoolId ? schoolPrimary(s) : null),
+          if (league.firstFour.isNotEmpty)
+            (
+              'First Four',
+              ListView(
+                children: [
+                  for (final m in league.firstFour)
+                    _GameCard(
+                      title: 'First Four · ${m.home.seed} seed',
+                      week: conferenceChampionshipWeek + 1,
+                      matchup: m,
+                      seedOf: (s) => s.seed,
+                      firstFour: true,
                     ),
-                    trailing: Text(
-                      '$pts',
-                      style: g.wonBy(s.id) ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17),
-                    ),
-                    onTap: () => openSchool(context, s),
-                  ),
-              ],
+                ],
+              ),
             ),
-          ),
-      ],
+        ],
     );
   }
 }
@@ -247,20 +207,35 @@ String conferenceRoundTitle(int round) =>
 /// _buildConferenceTournamentRow: round title, a box score button once played, then both schools
 /// (seed, name and the score, or the season record before the game) with "F" / "F/OT" beside them.
 class _GameCard extends StatelessWidget {
-  const _GameCard({required this.title, required this.week, required this.matchup, required this.seedOf});
+  const _GameCard({
+    required this.title,
+    required this.week,
+    required this.matchup,
+    required this.seedOf,
+    this.firstFour = false,
+  });
   final String title;
   final int week;
   final Matchup matchup;
   final int Function(School) seedOf;
 
+  /// A First Four game (played in week 35 before the First Round, whose games share the week).
+  final bool firstFour;
+
   @override
   Widget build(BuildContext context) {
     final style = context.style;
     final league = context.app.league!;
-    final g = league.playedGame(matchup.home.id, week);
+    PlayedGame? find() => firstFour ? league.firstFourGame(matchup) : league.playedGame(matchup.home.id, week);
+    final g = find();
     final original = style.mode == UiMode.original;
+    // this card's game can be played now: a First Four game while the First Four is on, any other game
+    // of the current week after it
+    final playable = week == league.userWeek && league.canSimWeek && firstFour == league.firstFourPending;
 
     Widget row(School s, int? points) {
+      // a First Round slot still waiting on its First Four game: "Albany / Utah Tech"
+      final pair = !firstFour && league.firstFourPending ? league.firstFourOf(s.id) : null;
       final won = g != null && g.wonBy(s.id);
       final lost = g != null && !won;
       final mine = s.id == league.userSchoolId;
@@ -271,7 +246,11 @@ class _GameCard extends StatelessWidget {
         dense: true,
         leading: SchoolAvatar(s, size: 36, eliminated: lost),
         // "(1) Radnor"
-        title: Text('(${seedOf(s)}) ${s.school}', overflow: TextOverflow.ellipsis, style: nameStyle),
+        title: Text(
+          '(${seedOf(s)}) ${pair == null ? s.school : '${pair.home.school} / ${pair.away.school}'}',
+          overflow: TextOverflow.ellipsis,
+          style: nameStyle,
+        ),
         trailing: Text(
           points != null ? '$points' : s.record,
           style: won ? style.bold(size: 17) : style.plain(color: style.textColor, size: 17),
@@ -293,7 +272,7 @@ class _GameCard extends StatelessWidget {
             dense: true,
             title: Text(title, style: style.plain(size: 15)),
             trailing: g == null
-                ? (week == league.userWeek && league.canSimWeek
+                ? (playable
                       ? Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
@@ -308,7 +287,7 @@ class _GameCard extends StatelessWidget {
                                 icon: Icon(Icons.live_tv, color: style.greyText),
                                 onPressed: () {
                                   league.playGame(matchup, live: true);
-                                  final played = league.playedGame(matchup.home.id, week)!;
+                                  final played = find()!;
                                   context.app.leagueChanged();
                                   Navigator.of(
                                     context,

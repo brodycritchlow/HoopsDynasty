@@ -18,6 +18,7 @@ import 'recruiting.dart';
 import 'league.dart';
 import 'nil.dart';
 import 'transfers.dart';
+import 'realignment.dart';
 
 /// Save format version; bump when the layout changes and add a migration in [leagueFromSave].
 ///  2: past seasons live in the season archive (league/archive.dart); version 1 saves are sealed on load.
@@ -50,7 +51,8 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     ],
     // this offseason's departures (earlier ones are in the archive)
     if (archived) 'formerPlayers': [for (final p in l.formerPlayers.values) p.toJson()],
-    'archivedSeasons': (l.archivedResults.keys.toList()..sort()),
+    // the sealed seasons, including any listed by the save this league was loaded from
+    'archivedSeasons': ({...l.archivedResults.keys, ...l.archivedSeasonsToRead}.toList()..sort()),
     if (l.playerRefs.isNotEmpty) 'playerRefs': [for (final r in l.playerRefs.values) r.toJson()],
     'careerRecords': {
       for (final e in l.careerRecordTally.entries) '${e.key}': [e.value.$1, e.value.$2],
@@ -69,6 +71,11 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     },
     'schoolHistory': [for (final h in l.schoolHistory) h.toJson()],
     'leagueHistory': [for (final h in l.leagueHistory) h.toJson()],
+    if (l.realignments.isNotEmpty) 'realignments': [for (final r in l.realignments) r.toJson()],
+    if (l.rivalryHeatSeeded) 'rivalryHeatSeeded': true,
+    if (l.rivalryNoticed.isNotEmpty) 'rivalryNoticed': {for (final e in l.rivalryNoticed.entries) '${e.key}': e.value},
+    if (l.rivalryHeat.isNotEmpty)
+      'rivalryHeat': {for (final e in l.rivalryHeat.entries) '${e.key}': (e.value * 100).round() / 100},
     if (l.playerHistory.isNotEmpty) 'playerHistory': [for (final h in l.playerHistory) h.toJson()],
     'draft': [for (final d in l.draft) d.toJson()],
     if (l.weeklyRanks.isNotEmpty) 'weeklyRanks': {for (final e in l.weeklyRanks.entries) '${e.key}': e.value},
@@ -109,6 +116,11 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
           for (final m in round) [m.home.id, m.away.id],
         ],
     ],
+    if (l.firstFour.isNotEmpty)
+      'firstFour': [
+        for (final m in l.firstFour) [m.home.id, m.away.id],
+      ],
+    if (!l.firstFourPlayed) 'firstFourPlayed': false,
     'schedule': [
       for (final w in l.schedule)
         [
@@ -205,6 +217,16 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   for (final h in (j['leagueHistory'] as List?) ?? const []) {
     l.leagueHistory.add(LeagueSeason.fromJson(h as Map<String, dynamic>));
   }
+  for (final r in (j['realignments'] as List?) ?? const []) {
+    l.realignments.add(Realignment.fromJson(r as Map<String, dynamic>));
+  }
+  l.rivalryHeatSeeded = (j['rivalryHeatSeeded'] as bool?) ?? false;
+  for (final e in ((j['rivalryNoticed'] as Map?) ?? const {}).entries) {
+    l.rivalryNoticed[int.parse(e.key as String)] = e.value as int;
+  }
+  for (final e in ((j['rivalryHeat'] as Map?) ?? const {}).entries) {
+    l.rivalryHeat[int.parse(e.key as String)] = (e.value as num).toDouble();
+  }
   for (final d in (j['draft'] as List?) ?? const []) {
     l.draft.add(DraftPick.fromJson(d as Map<String, dynamic>));
   }
@@ -277,6 +299,10 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   for (final g in j['games'] as List) {
     l.games.add(gameFromJson(l, g as Map<String, dynamic>, playerById));
   }
+  for (final m in (j['firstFour'] as List?) ?? const []) {
+    l.firstFour.add((home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!));
+  }
+  l.firstFourPlayed = (j['firstFourPlayed'] as bool?) ?? true;
 
   for (final n in j['news'] as List) {
     final m = n as Map<String, dynamic>;

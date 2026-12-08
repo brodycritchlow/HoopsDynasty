@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/engine/game_engine.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/net.dart';
 import 'package:campus_dynasty/league/rankings.dart';
 import 'package:campus_dynasty/model/school.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -118,16 +119,33 @@ void main() {
     expect(story, rank <= 25 ? 'You entered the Top 25 at #$rank' : 'You fell out of the Top 25');
   });
 
-  test('national tournament freezes rankings until the title game', () {
+  test('the preseason poll stays frozen during a national tournament; the NET does not', () {
     final l = League.create(data, userSchoolId: 7, seed: 4);
-    for (var i = 0; i < 5; i++) {
+    for (var i = 0; i < 3; i++) {
       l.simWeek();
     }
+    expect(l.userWeek, lessThan(netFirstWeek));
     final before = {for (final s in l.schools) s.id: (s.nationalRanking, s.conferenceRanking)};
     l.schools.first.ssnw += 20; // would move it if rankings ran
     l.updateRankings(national: true);
     expect({for (final s in l.schools) s.id: (s.nationalRanking, s.conferenceRanking)}, before);
     l.updateRankings(conference: true); // national ranks move, conference standings don't
     expect(l.schools.every((s) => s.conferenceRanking == before[s.id]!.$2), isTrue);
+  });
+
+  test('from week 6 the national ranking is the NET: results, not the coach', () {
+    final l = League.create(data, userSchoolId: 7, seed: 4);
+    while (l.userWeek <= regularSeasonFinaleWeek) {
+      l.simWeek();
+    }
+    final scores = l.netScores();
+    final byNet = [...l.schools]..sort((a, b) => scores[b.id]!.compareTo(scores[a.id]!));
+    expect([for (final s in l.schools) s.nationalRanking]..sort(), [for (var i = 1; i <= l.schools.length; i++) i]);
+    for (final s in byNet.take(10)) {
+      expect(s.nationalRanking, byNet.indexOf(s) + 1);
+    }
+    // a coach's ratings no longer rank a team: the best and worst coaches' ranks follow their records
+    final top25 = l.schools.where((s) => s.nationalRanking <= 25);
+    expect(top25.every((s) => s.ssnw > s.ssnl), isTrue);
   });
 }

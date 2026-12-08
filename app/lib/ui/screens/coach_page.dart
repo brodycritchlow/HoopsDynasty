@@ -292,7 +292,7 @@ class _History extends StatelessWidget {
           Builder(
             builder: (context) {
               final s = league.schoolById[h.school];
-              final result = [roundName(h.round), if (h.conferenceRound == 5) 'Conf. Champions'].join(' / ');
+              final result = [h.resultName, if (h.conferenceRound == 5) 'Conf. Champions'].join(' / ');
               return ListTile(
                 contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
                 leading: CircleAvatar(

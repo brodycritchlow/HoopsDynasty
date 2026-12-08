@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
+import 'package:campus_dynasty/league/archive.dart';
 import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/history.dart';
 import 'package:campus_dynasty/league/league.dart';
@@ -177,16 +178,20 @@ void main() {
           if (h.coach == c.id) h.season,
         l.userSeason,
       };
-      final expected = l.games.where(
-        (g) =>
-            seasons.contains(g.season) &&
-            g.involves(s.id) &&
-            rivals.contains(g.home.id == s.id ? g.away.id : g.home.id),
-      );
+      // every season's results (earlier seasons are in the archive)
+      final expected = l
+          .resultsOf(s.id)
+          .where((g) => seasons.contains(g.season) && rivals.contains(g.opponentOf(s.id)));
       expect(r.wins + r.losses, expected.length, reason: s.school);
-      expect(l.rivalryPressure(c), bind((r.wins - r.losses) * 25, -250, 250));
-      final losing =
-          c.schoolExperience >= 3 && r.wins + r.losses >= 6 && r.wins * 4 <= r.wins + r.losses && s.ssnw < 25;
+      // postseason meetings weigh more
+      var ww = 0, wl = 0;
+      for (final g in expected) {
+        final k = Carousel.rivalryWeight(g.week);
+        g.wonBy(s.id) ? ww += k : wl += k;
+      }
+      expect(l.weightedRivalryRecord(c), (wins: ww, losses: wl), reason: s.school);
+      expect(l.rivalryPressure(c), bind((ww - wl) * 25, -300, 300));
+      final losing = c.schoolExperience >= 3 && ww + wl >= 6 && ww * 4 <= ww + wl && s.ssnw < 25;
       expect(l.coachLosingRivalry(c), losing, reason: s.school);
       if (losing && !l.coachImprovement(c)) expect(l.coachHotSeated(c), isTrue, reason: s.school);
     }

@@ -32,6 +32,7 @@ extension Selection on League {
   Field selectField() {
     final autos = autoBidders().values.toSet();
     final autoIds = {for (final s in autos) s.id};
+    // at-large bids and seeding by the national ranking, the NET from week 6 (league/net.dart)
     final byRank = [...schools]..sort((a, b) => a.nationalRanking.compareTo(b.nationalRanking));
     final size = schools.length >= fieldSize ? fieldSize : 64;
     final atLargeCount = size - autos.length;
@@ -90,10 +91,13 @@ extension Selection on League {
   }
 
   /// A First Four game: in week 35 but not one of the bracket's first-round games.
-  bool isFirstFourGame(PlayedGame g) =>
-      g.week == conferenceChampionshipWeek + 1 &&
-      nationalTournament.isNotEmpty &&
-      !nationalTournament.first.any((m) => g.involves(m.home.id) && g.involves(m.away.id));
+  bool isFirstFourGame(PlayedGame g) {
+    if (g.week != conferenceChampionshipWeek + 1) return false;
+    if (firstFour.isNotEmpty) return firstFour.any((m) => g.involves(m.home.id) && g.involves(m.away.id));
+    // a save from before the First Four was kept: not one of the bracket's first-round games
+    return nationalTournament.isNotEmpty &&
+        !nationalTournament.first.any((m) => g.involves(m.home.id) && g.involves(m.away.id));
+  }
 
   /// The week name of a played game ("First Four" for the play-in games).
   String playedWeekName(PlayedGame g) => isFirstFourGame(g) ? 'First Four' : weekName(g.week);

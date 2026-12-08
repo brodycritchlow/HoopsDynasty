@@ -19,6 +19,8 @@ import 'recruiting.dart';
 import 'selection.dart';
 import 'transfers.dart';
 import 'rankings.dart';
+import 'realignment.dart';
+import 'rivalry_heat.dart';
 
 /// A finished game in the archive (the original `archiveGames` / `schoolGames` rows).
 class PlayedGame {
@@ -175,6 +177,18 @@ class League {
   /// Every player's past seasons (the player page's History).
   final List<PlayerSeason> playerHistory = [];
 
+  /// Conference moves, announced and made (league/realignment.dart).
+  final List<Realignment> realignments = [];
+
+  /// Rivalry heat by school pair (league/rivalry_heat.dart).
+  final Map<int, double> rivalryHeat = {};
+
+  /// [rivalryHeat] has been built (from history, for a save made before it existed).
+  bool rivalryHeatSeeded = false;
+
+  /// The highest rivalry heat level announced to the user, by school pair (rivalry_heat.dart).
+  final Map<int, int> rivalryNoticed = {};
+
   /// This offseason's NBA draft (weeks 44-49).
   final List<DraftPick> draft = [];
 
@@ -265,7 +279,8 @@ class League {
   Future<Map<String, dynamic>?> Function(int season)? archiveReader;
   final Map<int, ArchivedSeason> archiveCache = {};
 
-  /// Sealed seasons a loaded save lists, whose results files SaveStore reads into [archivedResults].
+  /// Sealed seasons the loaded save lists (SaveStore reads their results files into [archivedResults]);
+  /// kept so a later save lists them even if a file could not be read.
   final List<int> archivedSeasonsToRead = [];
 
   /// The highest player id handed out; ids are never reused. (The next id used to be the highest on a
@@ -388,6 +403,31 @@ class League {
   /// ... round 6 = week 40). Game ids run on across rounds (0-31, 32-47, ... 62), as in the original.
   final List<List<Matchup>> nationalTournament = [];
 
+  /// This season's First Four (not in the original): the play-in games for the last four places in the
+  /// bracket (the four lowest at-large teams and the four lowest automatic bids, in pairs). Set at
+  /// selection, they are their own round at the start of week 35, before the First Round; until then
+  /// the bracket holds each pair's first school in its slot.
+  final List<Matchup> firstFour = [];
+  bool firstFourPlayed = true;
+
+  /// Week 35 with the First Four still to play.
+  bool get firstFourPending => !firstFourPlayed && userWeek == conferenceChampionshipWeek + 1;
+
+  /// [schoolId]'s First Four game this season, if it is in one.
+  Matchup? firstFourOf(int schoolId) =>
+      firstFour.where((m) => m.home.id == schoolId || m.away.id == schoolId).firstOrNull;
+
+  /// A First Four game, once played.
+  PlayedGame? firstFourGame(Matchup m) {
+    for (final g in _thisSeasonOf(m.home.id).reversed) {
+      if (g.week == conferenceChampionshipWeek + 1 && g.involves(m.away.id)) return g;
+    }
+    return null;
+  }
+
+  /// The current week's name ("First Four" while it is still to play).
+  String get currentWeekName => firstFourPending ? 'First Four' : weekName(userWeek);
+
   /// Conference tournament brackets (Save..ConferenceTournament): per conference, one list of
   /// games per round (round 1 = week 31 ... round 4 = week 34), home team first.
   final Map<String, List<List<Matchup>>> conferenceTournament = {};
@@ -406,7 +446,9 @@ class League {
     }
     if (week > conferenceChampionshipWeek && week <= nationalChampionshipWeek) {
       final round = week - conferenceChampionshipWeek;
-      return nationalTournament.length >= round ? nationalTournament[round - 1] : const [];
+      final games = nationalTournament.length >= round ? nationalTournament[round - 1] : const <Matchup>[];
+      // the First Four (still to play) comes first; a school in it finds that game before the bracket slot
+      return round == 1 && !firstFourPlayed ? [...firstFour, ...games] : games;
     }
     return const [];
   }
@@ -571,6 +613,7 @@ class League {
   /// the seed or "N/A" after.
   String seedLabel(School s) {
     if (userWeek <= conferenceChampionshipWeek) return projectedSeed(s).label;
+    if (s.seed != 0 && !firstFourPlayed && firstFourOf(s.id) != null) return '${s.seed} (First Four)';
     return s.seed == 0 ? 'N/A' : '${s.seed}';
   }
 
@@ -593,8 +636,10 @@ class League {
     );
     _postgame(r);
     final played = PlayedGame(userSeason, week ?? userWeek, r);
+    ensureRivalryHeat(); // before this game joins the results it replays
     games.add(played);
     _gameNews(played);
+    rivalryGameHeat(played);
     return r;
   }
 
@@ -607,6 +652,7 @@ class League {
   ///  * week 40: the national champion
   List<GameResult> simWeek({bool liveUserGame = false}) {
     if (!canSimWeek) return const [];
+    if (firstFourPending) return _playFirstFour(liveUserGame: liveUserGame);
     final tournament = inConferenceTournament, national = inNationalTournament;
     final results = <GameResult>[];
     for (final m in thisWeek) {
@@ -693,77 +739,99 @@ class League {
   ///    South {2, 5}, West {3, 4}: an S-curve.
   ///  * tournament appearances for every school and coach in the field; the seed or "no bid" news.
   void _buildNationalTournament() {
-    // selection (league/selection.dart): 68 teams, then the First Four decide the last four slots
+    // selection (league/selection.dart): 68 teams; the First Four pairs are played as their own round
+    // (week 35, before the First Round), so the bracket holds each pair's first school for now
     final picked = selectField();
     final field = <School>[];
     final me = userSchool;
+    firstFour.clear();
     for (final slot in picked.slots) {
-      if (slot.length == 1) {
-        field.add(slot.first);
-        continue;
-      }
-      final r = playGame((home: slot[0], away: slot[1]), week: conferenceChampionshipWeek + 1);
-      field.add(r.winner);
-      for (final t in slot) {
-        t.tournamentAppearances++;
-        coachBySchool[t.id]!.tournamentAppearances++;
-      }
-      if (slot.any((t) => t.id == me.id)) {
-        final won = r.winner.id == me.id;
-        final opp = r.winner.id == me.id ? r.loser : r.winner;
-        final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
-        _news(
-          won
-              ? 'You beat ${opp.school} $ws-$ls in the First Four.'
-              : 'You lost to ${opp.school} $ws-$ls in the First Four.',
-        );
-      }
+      field.add(slot.first);
+      if (slot.length > 1) firstFour.add((home: slot[0], away: slot[1]));
     }
-    final playIn = {
-      for (final slot in picked.slots)
-        if (slot.length > 1) ...slot.map((t) => t.id),
-    };
-    // the First Four results in Notifications
-    final ff = [
-      for (final g in thisSeasonGames)
-        if (g.week == conferenceChampionshipWeek + 1 && playIn.contains(g.home.id)) g,
-    ];
-    if (ff.isNotEmpty) {
-      String line(PlayedGame g) {
-        final r = g.result;
-        final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
-        return '${r.winner.school} $ws, ${r.loser.school} $ls';
-      }
-
-      news.add(
-        NewsStory(
-          season: userSeason,
-          week: userWeek,
-          story: 'First Four: ${ff.map(line).join('; ')}.',
-          link: ff.first.home.id,
-          linktype: 'School',
-        ),
-      );
-      _notify();
-    }
-
+    firstFourPlayed = firstFour.isEmpty;
     for (final s in schools) {
       final i = field.indexOf(s);
       s.seed = i < 0 ? 0 : i ~/ 4 + 1;
     }
-    for (final s in field) {
-      if (playIn.contains(s.id)) continue; // counted at the First Four
+    for (final m in firstFour) {
+      m.away.seed = m.home.seed; // both play for the slot's seed line
+    }
+    for (final s in [...field, for (final m in firstFour) m.away]) {
       s.tournamentAppearances++;
       coachBySchool[s.id]!.tournamentAppearances++;
     }
     nationalTournament
       ..clear()
       ..add([for (var i = 0; i < 32; i++) (home: field[i], away: field[63 - i])]);
-    if (field.contains(me)) {
+    final mine = firstFourOf(me.id);
+    if (mine != null) {
+      final opp = mine.home.id == me.id ? mine.away : mine.home;
+      _news('You are a ${me.seed} seed in the First Four against ${opp.school}.');
+      _notify();
+    } else if (field.contains(me)) {
       _news('You are a ${me.seed} seed in the National Tournament.');
-    } else if (!playIn.contains(me.id)) {
+    } else {
       _news('You have not received a bid to the National Tournament.');
     }
+  }
+
+  /// The First Four (week 35, before the First Round): its games, then each winner takes its pair's
+  /// place in the bracket; the results go to Notifications.
+  List<GameResult> _playFirstFour({bool liveUserGame = false}) {
+    final results = <GameResult>[];
+    final played = <PlayedGame>[];
+    for (final m in firstFour) {
+      var g = firstFourGame(m); // already watched live from the bracket
+      if (g == null) {
+        playGame(m, live: liveUserGame && (m.home.id == userSchoolId || m.away.id == userSchoolId));
+        g = firstFourGame(m)!;
+      }
+      results.add(g.result);
+      played.add(g);
+    }
+    final round = nationalTournament.first;
+    for (final g in played) {
+      final w = g.result.winner, l = g.result.loser;
+      for (var i = 0; i < round.length; i++) {
+        final x = round[i];
+        if (x.away.id == l.id || x.away.id == w.id) {
+          round[i] = (home: x.home, away: w);
+        } else if (x.home.id == l.id || x.home.id == w.id) {
+          round[i] = (home: w, away: x.away);
+        }
+      }
+      if (g.involves(userSchoolId)) {
+        final r = g.result;
+        final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
+        _news(
+          g.wonBy(userSchoolId)
+              ? 'You beat ${l.school} $ws-$ls in the First Four.'
+              : 'You lost to ${w.school} $ws-$ls in the First Four.',
+        );
+      }
+    }
+    String line(PlayedGame g) {
+      final r = g.result;
+      final ws = r.homeWon ? r.homeScore : r.awayScore, ls = r.homeWon ? r.awayScore : r.homeScore;
+      return '${r.winner.school} $ws, ${r.loser.school} $ls';
+    }
+
+    if (played.isNotEmpty) {
+      news.add(
+        NewsStory(
+          season: userSeason,
+          week: userWeek,
+          story: 'First Four: ${played.map(line).join('; ')}.',
+          link: played.first.home.id,
+          linktype: 'School',
+        ),
+      );
+      _notify();
+    }
+    firstFourPlayed = true;
+    compactGames();
+    return results;
   }
 
   /// nationalTournamentAdvance: winners paired outside-in like the conference tournament, which keeps

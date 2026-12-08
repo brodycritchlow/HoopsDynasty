@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../league/net.dart';
 import '../../league/rankings.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -8,7 +9,7 @@ import 'conference_page.dart';
 import 'dashboard_tabs.dart' show openSchool;
 
 /// Rankings (RankingsState): a National tab (every school by national ranking, with the move since
-/// last week) and one tab per conference (standings by conference ranking). Rows read
+/// last week: the preseason poll, then the NET from week 6), and one tab per conference (standings by conference ranking). Rows read
 /// "W-L   (conference W-L)".
 class RankingsScreen extends StatelessWidget {
   const RankingsScreen({super.key, this.appBar});
@@ -48,9 +49,21 @@ class RankingsScreen extends StatelessWidget {
         body: TabBarView(
           children: [
             ListView.builder(
-              itemCount: national.length,
-              itemBuilder: (context, i) =>
-                  _RankingRow(school: national[i], rank: national[i].nationalRanking, national: true),
+              itemCount: national.length + 1,
+              itemBuilder: (context, i) => i == 0
+                  // the ranking switches from the preseason poll to the NET (league/net.dart)
+                  ? Padding(
+                      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+                      child: Text(
+                        league.userWeek < netFirstWeek || league.inOffseason
+                            ? 'Preseason poll (roster and program). From week $netFirstWeek the ranking is the NET: '
+                                  'results only.'
+                            : 'NET: results only - efficiency adjusted for opponent and venue, and the value of '
+                                  'each win and loss.',
+                        style: style.plain(size: 13),
+                      ),
+                    )
+                  : _RankingRow(school: national[i - 1], rank: national[i - 1].nationalRanking, national: true),
             ),
             for (final c in confs)
               Builder(

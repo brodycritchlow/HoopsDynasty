@@ -4,6 +4,7 @@ import '../model/player.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'player_create.dart';
+import 'rivals.dart';
 
 /// Port of createSave's async steps (functions/create.dart): schools, rosters, coaches, rankings.
 class LeagueFactory {
@@ -54,7 +55,7 @@ class LeagueFactory {
         }
       }
     }
-    return [
+    final schools = [
       for (final r in rows)
         School(
           id: r['id'] as int,
@@ -73,6 +74,9 @@ class LeagueFactory {
           font: r['font'] as String,
         ),
     ];
+    // a custom file that names no (or few) national rivals: pair nearby schools as the built-in universe does
+    if (data.isCustom) NationalRivals.assign(schools, data);
+    return schools;
   }
 
   late final Map<String, List<Map<String, dynamic>>> _highSchoolsByState = () {

@@ -10,6 +10,8 @@ import 'archive.dart';
 import 'league.dart';
 import 'offseason.dart';
 import 'rankings.dart';
+import 'realignment.dart';
+import 'rivalry_heat.dart';
 
 /// The coaching carousel's week (CarouselState): who retires, is fired, goes to the NBA, sits on the
 /// hot seat, and which jobs are open; plus the user's applications.
@@ -116,33 +118,72 @@ extension Carousel on League {
   /// The coach's record against his school's rivals (the conference arch rival and the national rival)
   /// over his tenure there (not in the original, which ignored rivalry games).
   ({int wins, int losses}) rivalryRecord(Coach c) {
-    if (c.schoolid < 0) return (wins: 0, losses: 0);
+    var w = 0, l = 0;
+    for (final (won, _) in _rivalryGames(c)) {
+      won ? w++ : l++;
+    }
+    return (wins: w, losses: l);
+  }
+
+  /// How much a rivalry game counts: a regular-season game 1, a conference tournament game
+  /// [conferenceTournamentRivalryWeight], a National Tournament game (First Four included)
+  /// [nationalTournamentRivalryWeight]. Losing to a rival when the season is on the line stings more.
+  static const conferenceTournamentRivalryWeight = 3;
+  static const nationalTournamentRivalryWeight = 4;
+  static int rivalryWeight(int week) => week > conferenceChampionshipWeek
+      ? nationalTournamentRivalryWeight
+      : week > regularSeasonFinaleWeek
+      ? conferenceTournamentRivalryWeight
+      : 1;
+
+  /// The rivalry record with postseason games weighted ([rivalryWeight]).
+  ({int wins, int losses}) weightedRivalryRecord(Coach c) {
+    var w = 0, l = 0;
+    for (final (won, week) in _rivalryGames(c)) {
+      won ? w += rivalryWeight(week) : l += rivalryWeight(week);
+    }
+    return (wins: w, losses: l);
+  }
+
+  /// (won, week) of every game against the rivals over the coach's tenure.
+  Iterable<(bool, int)> _rivalryGames(Coach c) sync* {
+    if (c.schoolid < 0) return;
     final s = schoolById[c.schoolid]!;
     final rivals = {s.conferenceRival, s.nationalRival}..removeWhere((id) => id < 0 || id == s.id);
-    if (rivals.isEmpty) return (wins: 0, losses: 0);
+    if (rivals.isEmpty) return;
     final seasons = {
       for (final h in historyOf(s.id))
         if (h.coach == c.id) h.season,
       userSeason,
     };
-    var w = 0, l = 0;
     for (final g in resultsOf(s.id, seasons: seasons)) {
-      if (!rivals.contains(g.opponentOf(s.id))) continue;
-      g.wonBy(s.id) ? w++ : l++;
+      if (rivals.contains(g.opponentOf(s.id))) yield (g.wonBy(s.id), g.week);
     }
-    return (wins: w, losses: l);
   }
 
-  /// Rivalry pressure on the fire rating: 25 a net loss to the rivals over the tenure, at most ±250.
+  /// This season's postseason game [s] lost to a rival, if any: (rival, 'Conference' or 'National').
+  (School, String)? rivalElimination(School s) {
+    final rivals = {s.conferenceRival, s.nationalRival}..removeWhere((id) => id < 0 || id == s.id);
+    for (final g in resultsOf(s.id, seasons: {userSeason})) {
+      if (g.week <= regularSeasonFinaleWeek || g.wonBy(s.id)) continue;
+      final opp = g.opponentOf(s.id);
+      if (!rivals.contains(opp)) continue;
+      return (schoolById[opp]!, g.week > conferenceChampionshipWeek ? 'National' : conferenceIn(s.id, userSeason));
+    }
+    return null;
+  }
+
+  /// Rivalry pressure on the fire rating: 25 a net (weighted) loss to the rivals over the tenure, at
+  /// most ±300. A National Tournament loss to a rival is -100, a conference tournament one -75.
   int rivalryPressure(Coach c) {
-    final r = rivalryRecord(c);
-    return bind((r.wins - r.losses) * 25, -250, 250).toInt();
+    final r = weightedRivalryRecord(c);
+    return bind((r.wins - r.losses) * 25, -300, 300).toInt();
   }
 
-  /// Three+ years in and 25% or less of 6+ rivalry games won (a 25-win season excuses it).
+  /// Three+ years in and 25% or less of 6+ (weighted) rivalry games won (a 25-win season excuses it).
   bool coachLosingRivalry(Coach c) {
     if (c.schoolid < 0 || c.schoolExperience < 3) return false;
-    final r = rivalryRecord(c);
+    final r = weightedRivalryRecord(c);
     final g = r.wins + r.losses;
     return g >= 6 && r.wins * 4 <= g && schoolById[c.schoolid]!.ssnw < 25;
   }
@@ -167,6 +208,8 @@ extension Carousel on League {
         '${coachLosingRivalry(c) ? ': the boosters are restless' : ''}',
       );
     }
+    final out = rivalElimination(s);
+    if (out != null) reasons.add('Knocked out of the ${out.$2} Tournament by ${out.$1.school}');
     final rating = coachFireRating(c);
     final games = s.ssnw + s.ssnl;
     if (games > 0) {
@@ -470,6 +513,8 @@ extension Carousel on League {
   }
 
   void _move(Coach c, School target) {
+    // leaving one school for another starts bad blood between them
+    if (c.schoolid >= 0) addHeat(c.schoolid, target.id, RivalryHeat.coachMove);
     // a coach leaving another school frees it
     c
       ..schoolid = target.id
@@ -521,15 +566,24 @@ extension Carousel on League {
     }
     // the user hears when the rivalry is what put him there
     final me = userCoach;
-    if (week.hotSeat.contains(me.id) && me.schoolid >= 0 && coachLosingRivalry(me)) {
-      final r = rivalryRecord(me);
+    if (week.hotSeat.contains(me.id) && me.schoolid >= 0) {
       final school = schoolById[me.schoolid]!;
-      final rival = schoolById[school.conferenceRival]?.school ?? 'your rivals';
-      _news(
-        "You're on the hot seat at ${school.school}: boosters are restless about a ${r.wins}-${r.losses} record "
-        'against $rival and the other rivals.',
-        me.id,
-      );
+      final out = rivalElimination(school);
+      if (out != null) {
+        _news(
+          "You're on the hot seat at ${school.school}: boosters haven't forgotten losing to ${out.$1.school} "
+          'in the ${out.$2} Tournament.',
+          me.id,
+        );
+      } else if (coachLosingRivalry(me)) {
+        final r = rivalryRecord(me);
+        final rival = schoolById[school.conferenceRival]?.school ?? 'your rivals';
+        _news(
+          "You're on the hot seat at ${school.school}: boosters are restless about a ${r.wins}-${r.losses} record "
+          'against $rival and the other rivals.',
+          me.id,
+        );
+      }
     }
     for (final id in week.coolSeat) {
       byId[id]?.hotseat = false;

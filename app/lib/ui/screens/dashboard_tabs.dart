@@ -5,6 +5,7 @@ import 'game_preview_screen.dart';
 import 'conference_page.dart';
 import 'school_page.dart';
 import '../../league/archive.dart';
+import '../../create/schedule_create.dart' show Matchup;
 import '../../league/league.dart';
 import '../../league/selection.dart';
 import '../../model/coach.dart';
@@ -220,6 +221,20 @@ class ScheduleTab extends StatelessWidget {
       );
     }
 
+    // the First Four game (week 35, before the First Round, which shares the week)
+    Widget firstFourRow(Matchup m) {
+      final home = m.home.id == me.id;
+      final opp = home ? m.away : m.home;
+      final g = league.firstFourGame(m);
+      return ListTile(
+        leading: g == null ? SchoolAvatar(opp, white: true) : resultBadge(g.wonBy(me.id)),
+        title: ScheduleSchoolTitle(opponent: opp, home: home, seed: opp.seed),
+        subtitle: Text('First Four', style: style.plain(size: 15)),
+        trailing: g == null ? null : Text(scoreLine(g, me.id), style: style.plain(size: 16)),
+        onTap: g == null ? () => showSchoolSheet(context, opp) : () => openGame(context, g),
+      );
+    }
+
     return ListView(
       children: [
         // the original's split is weeks 1-15 / 16-30; other universes play conference games late, so
@@ -246,12 +261,15 @@ class ScheduleTab extends StatelessWidget {
                 if (league.scheduledGame(me.id, w) != null) row(w),
             ],
           ),
-        if (league.scheduledGame(me.id, conferenceChampionshipWeek + 1) != null)
+        if (league.firstFourOf(me.id) != null || league.scheduledGame(me.id, conferenceChampionshipWeek + 1) != null)
           style.section(
             title: 'National Tournament',
             children: [
+              if (league.firstFourOf(me.id) case final ff?) firstFourRow(ff),
               for (var w = conferenceChampionshipWeek + 1; w <= nationalChampionshipWeek; w++)
-                if (league.scheduledGame(me.id, w) != null) row(w),
+                if (league.scheduledGame(me.id, w) != null &&
+                    !(league.firstFourPending && league.scheduledGame(me.id, w) == league.firstFourOf(me.id)))
+                  row(w),
             ],
           ),
         fabFiller,
@@ -348,7 +366,10 @@ class DashboardTab extends StatelessWidget {
       next = ListTile(
         leading: SchoolAvatar(opp),
         title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, league.userWeek)),
-        subtitle: Text(weekName(league.userWeek), style: style.plain(size: 15)),
+        subtitle: Text(
+          league.firstFourPending && league.firstFourOf(me.id) == m ? 'First Four' : weekName(league.userWeek),
+          style: style.plain(size: 15),
+        ),
         trailing: Text(opp.record, style: style.plain(size: 16)),
         onTap: () => showSchoolSheet(context, opp),
       );
@@ -356,7 +377,14 @@ class DashboardTab extends StatelessWidget {
       next = SizedBox(
         height: 70,
         child: Center(
-          child: Text(league.userWeek < 35 ? 'National Tournament' : 'Offseason', style: style.bold(size: 16)),
+          child: Text(
+            league.userWeek <= conferenceChampionshipWeek
+                ? 'National Tournament'
+                : league.inNationalTournament
+                ? (league.userSchool.seed == 0 ? 'No Tournament Bid' : 'Eliminated')
+                : 'Offseason',
+            style: style.bold(size: 16),
+          ),
         ),
       );
     }

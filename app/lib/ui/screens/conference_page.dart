@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'edit_screens.dart';
 import '../../league/rankings.dart';
+import '../../league/realignment.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -30,7 +31,16 @@ class _ConferencePageState extends State<ConferencePage> {
     final league = context.app.league!;
     final members = league.schools.where((s) => s.conference == conference).toList();
     final ids = {for (final s in members) s.id};
-    final champions = league.schoolHistory.where((h) => ids.contains(h.school) && h.conferenceRound == 5).toList();
+    // champions of this conference in their season, including schools that have since moved
+    final champions = league.schoolHistory
+        .where(
+          (h) =>
+              h.conferenceRound == 5 &&
+              (league.realignments.isEmpty
+                  ? ids.contains(h.school)
+                  : league.conferenceIn(h.school, h.season) == conference),
+        )
+        .toList();
     return DefaultTabController(
       length: 4,
       child: Scaffold(

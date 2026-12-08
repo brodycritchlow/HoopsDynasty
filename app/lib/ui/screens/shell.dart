@@ -14,6 +14,7 @@ import 'dashboard_tabs.dart';
 import 'loading_sim_screen.dart';
 import 'offseason_screens.dart';
 import 'rankings_screen.dart';
+import 'rivalries_screen.dart';
 import 'settings_screen.dart';
 import 'sim_season_screen.dart';
 import 'strategy_screen.dart';
@@ -53,17 +54,23 @@ class _ShellState extends State<Shell> {
     setState(() => _busy = true);
     await Future<void>.delayed(const Duration(milliseconds: 30));
     final week = league.userWeek;
-    appLog.step('${live ? 'Play' : (all ? 'Sim tournament' : 'Sim')} ${weekName(week)} (season ${league.userSeason})');
+    final firstFour = league.firstFourPending;
+    appLog.step(
+      '${live ? 'Play' : (all ? 'Sim tournament' : 'Sim')} ${league.currentWeekName} (season ${league.userSeason})',
+    );
     if (live) {
       // the dashboard must not show the result before the live game plays out: open the game first and
       // only refresh the league (and autosave) once the user leaves it
       league.simWeek(liveUserGame: true);
-      final g = league.playedGame(league.userSchoolId, week);
+      final mine = league.firstFourOf(league.userSchoolId);
+      final g = firstFour && mine != null ? league.firstFourGame(mine) : league.playedGame(league.userSchoolId, week);
       if (g != null) await nav.push(MaterialPageRoute(builder: (_) => BoxScoreScreen(game: g, live: true)));
     } else {
       // the original's loading screen (LoadingSimWeekState.progressTitle) while the week is simulated;
       // the autosave also runs behind the spinner, so the dashboard doesn't hitch afterwards
-      final title = league.inNationalTournament
+      final title = firstFour && !all
+          ? 'Simulating First Four...'
+          : league.inNationalTournament
           ? (all ? 'Simulating National Tournament...' : 'Simulating National Tournament Game...')
           : league.inConferenceTournament
           ? (all ? 'Simulating Conference Tournament...' : 'Simulating Conference Tournament Game...')
@@ -101,7 +108,7 @@ class _ShellState extends State<Shell> {
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
             // pages(): Dashboard, School, Strategy, Statistics, Rankings, News, the tournament (Conference in
-            // weeks 31-34, National from 35), History, Awards (weeks 35-41), Settings
+            // weeks 31-34, National from 35), History, Rivalries (not in the original), Awards (weeks 35-41), Settings
             _navItem(Icons.dashboard, 'Dashboard', () => _go(2)),
             _navItem(Icons.school, 'School', () => _push(SchoolPage(school: league.userSchool))),
             _navItem(Icons.people, 'Strategy', () => _push(const StrategyScreen())),
@@ -113,6 +120,7 @@ class _ShellState extends State<Shell> {
             if (league.userWeek > conferenceChampionshipWeek)
               _navItem(Icons.emoji_events, 'National Tournament', () => _push(const NationalTournamentScreen())),
             _navItem(Icons.history, 'History', () => _push(const HistoryScreen())),
+            _navItem(Icons.local_fire_department, 'Rivalries', () => _push(const RivalriesScreen())),
             if (league.userWeek > conferenceChampionshipWeek && league.userWeek < coachProgressWeek)
               _navItem(Icons.military_tech, 'Awards', () => _push(const AwardsScreen())),
             const Divider(indent: 16, endIndent: 16),
@@ -247,7 +255,19 @@ class _ShellState extends State<Shell> {
       );
       // DashboardState.build: once the user is out of (or not in) a tournament the buttons become
       // Sim Round / Sim Tournament
-      fabs = league.inTournament && league.userEliminated
+      fabs = league.firstFourPending && league.firstFourOf(league.userSchoolId) == null
+          // the First Four is on and the user is not in it: play it before the First Round
+          ? Row(
+              mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+              children: [
+                fit(simSplit(label: 'Sim First Four', tip: 'Simulate the First Four')),
+                if (league.userEliminated)
+                  fit(
+                    fab('Sim Tournament', Icons.skip_next, 'Simulate Tournament', () => _sim(live: false, all: true)),
+                  ),
+              ],
+            )
+          : league.inTournament && league.userEliminated
           ? Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
               children: [

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../league/league.dart';
+import '../../league/selection.dart';
 import '../app_state.dart';
 import '../style.dart';
 import '../../util/app_log.dart';
@@ -114,7 +115,7 @@ class _SimSeasonScreenState extends State<SimSeasonScreen> {
       final ot = r.overtimes == 0 ? '' : (r.overtimes == 1 ? ' OT' : ' ${r.overtimes}OT');
       return ListTile(
         dense: true,
-        leading: SizedBox(width: 92, child: Text(weekName(week), style: style.plain(size: 14))),
+        leading: SizedBox(width: 92, child: Text(league.playedWeekName(g), style: style.plain(size: 14))),
         title: Text(
           '${week > regularSeasonFinaleWeek ? 'vs' : (home ? 'vs' : '@')} ${seed == null ? '' : '($seed) '}${opp.school}',
           overflow: TextOverflow.ellipsis,

@@ -139,8 +139,14 @@ void main() {
     // Sim Tournament plays it out
     await tester.tap(find.text('Sim Tournament'));
     await waitFor(tester, find.text('National First Round - 2019'));
-    // national tournament: still Sim Round / Sim Tournament unless the user got a bid
-    expect(find.text('Sim Round'), l.userEliminated ? findsOneWidget : findsNothing);
+    // national tournament: the First Four first (Sim First Four unless the user is in it), then still
+    // Sim Round / Sim Tournament unless the user got a bid
+    if (l.firstFourPending && l.firstFourOf(l.userSchoolId) == null) {
+      expect(find.text('Sim First Four'), findsOneWidget);
+      expect(find.text('Sim Tournament'), l.userEliminated ? findsOneWidget : findsNothing);
+    } else {
+      expect(find.text('Sim Round'), l.userEliminated ? findsOneWidget : findsNothing);
+    }
     expect(l.conferences.every((c) => l.conferenceChampion(c.name) != null), isTrue);
   });
 }

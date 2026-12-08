@@ -29,7 +29,8 @@ void main() {
       ..offseasonPlayers();
     final hs = l.recruits.where((r) => !r.isTransfer).toList();
     final tr = l.recruits.where((r) => r.isTransfer).toList();
-    String dist(List<Recruit> list) => [for (var s = 5; s >= 0; s--) '$s★ ${list.where((r) => stars(r) == s).length}'].join(', ');
+    String dist(List<Recruit> list) =>
+        [for (var s = 5; s >= 0; s--) '$s★ ${list.where((r) => stars(r) == s).length}'].join(', ');
     // ignore: avoid_print
     print('HS ${hs.length}: ${dist(hs)}\nTR ${tr.length}: ${dist(tr)}');
     while (l.inRecruiting) {
@@ -40,9 +41,11 @@ void main() {
     for (final s in by.take(8)) {
       final c = l.committedTo(s.id);
       // ignore: avoid_print
-      print('${s.school} p${s.prestige} ${l.recruitingClassRating(s.id).toStringAsFixed(2)}: ${c.length} commits '
-          '(${c.where((r) => l.walkOns.contains(r.id)).length} walk-ons, ${c.where((r) => r.isTransfer).length} TR) '
-          'stars ${c.map(stars).toList()..sort((a, b) => b - a)}');
+      print(
+        '${s.school} p${s.prestige} ${l.recruitingClassRating(s.id).toStringAsFixed(2)}: ${c.length} commits '
+        '(${c.where((r) => l.walkOns.contains(r.id)).length} walk-ons, ${c.where((r) => r.isTransfer).length} TR) '
+        'stars ${c.map(stars).toList()..sort((a, b) => b - a)}',
+      );
     }
   }, timeout: const Timeout(Duration(minutes: 10)));
 }

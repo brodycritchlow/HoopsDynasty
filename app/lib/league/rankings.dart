@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'net.dart';
 
 /// Weekly rankings: `schoolRating` and its helpers (functions/school.dart) and the ranking part of
 /// `DBHelper.simWeekUpdate` (database/dbhelper.dart). Constants were checked against the arm64 code;
@@ -45,7 +46,7 @@ class SeasonIndex {
 
 extension Rankings on League {
   /// The NCAA's quadrant system (not in the original): a game's quadrant by the opponent's national rank
-  /// and the venue. NCAA thresholds (362 teams), scaled to this universe's size:
+  /// (the NET from week 6, league/net.dart) and the venue. NCAA thresholds (362 teams), scaled to this universe's size:
   ///   Q1 home 1-30, neutral 1-50, away 1-75; Q2 home 31-75, neutral 51-100, away 76-135;
   ///   Q3 home 76-160, neutral 101-200, away 136-240; Q4 the rest.
   int quadOf(SchoolGame g) {
@@ -164,19 +165,17 @@ extension Rankings on League {
   /// programRating: rounded mean of prestige, initial prestige and conference prestige.
   int programRating(School s) => average([s.prestige, s.initialPrestige, conferencePrestige(s)]);
 
-  /// schoolRating. Early in the season it is mostly coach, roster and program. As the weeks pass,
-  /// w = bind(sqrt(week) * 5.5, 0, 30) moves the weight onto results: win%, RPI, quality wins and
-  /// losses, per, momentum and recent form. From week 40 a school also gets r² for its tournament
-  /// run (r = last game week - 34, the champion 7).
+  /// schoolRating, the preseason poll (league/net.dart takes over from week [netFirstWeek]): mostly roster
+  /// and program, with w = bind(sqrt(week) * 5.5, 0, 30) moving weight onto results (win%, RPI, quality
+  /// wins and losses, per, momentum and recent form) in the first weeks. The original also counted the
+  /// head coach's offense and defense ratings at full weight all season, which kept a losing team with a
+  /// famous coach in the top 10; the coach is left out here.
   double schoolRating(School s, SeasonIndex idx) {
     final week = userWeek >= coachProgressWeek ? 1 : userWeek;
     final w = bind(math.sqrt(week) * 5.5, 0.0, 30.0);
-    final c = coachBySchool[s.id]!;
-    final coach = average([c.off, c.def]);
     final games = math.max(_games(s), 1);
 
-    var r = (coach - 40) / 60.0 * 100.0 + (coach - 40) / 60.0 * 100.0 * 0.025;
-    r += (s.overall - 65) / 25.0 * 100.0 * ((90 - 2 * w) * 0.01);
+    var r = (s.overall - 65) / 25.0 * 100.0 * ((90 - 2 * w) * 0.01);
     r += (programRating(s) - 15) / 80.0 * 100.0 * ((120 - 2 * w) * 0.0025);
     r += s.ssnw / games * 100.0 * (w * 0.015);
     r += (rpi(s, idx) - 0.3) / 0.4 * 100.0 * (w * 0.0025);
@@ -185,30 +184,29 @@ extension Rankings on League {
     r += (per(s, idx) - 0.3) / 0.4 * 100.0 * (w * 0.02);
     r += momentum(s) * 0.05;
     r += recent(s, idx);
-
-    if (week >= nationalChampionshipWeek) {
-      final played = idx.of(s);
-      if (played.isNotEmpty) {
-        var round = played.last.week - 34;
-        if (round < 0) round = 0;
-        if (round == 6 && played.last.win) round = 7;
-        r += round * round;
-      }
-    }
     return r;
   }
 
   /// simWeekUpdate's ranking pass, run after each week's games (before the week advances).
-  ///  * national rankings: every school by schoolRating, highest first. They stay frozen during
-  ///    the national tournament until the title game (`national`).
+  ///  * national rankings: the preseason poll (schoolRating) through week [netFirstWeek] - 1, then the
+  ///    NET (league/net.dart), results only, every week including the tournaments. (The original ranked
+  ///    by schoolRating all season and froze it during the national tournament.)
   ///  * conference standings: by conference win %, then season wins, then national rank. They stay
   ///    frozen during conference and national tournaments.
   ///  * news for the user: "You entered the Top 25 at #N" / "You fell out of the Top 25".
   void updateRankings({bool conference = false, bool national = false}) {
     final idx = SeasonIndex(this);
-    if (!national || userWeek >= nationalChampionshipWeek) {
-      final rating = {for (final s in schools) s: schoolRating(s, idx)};
-      final sorted = [...schools]..sort((a, b) => rating[b]!.compareTo(rating[a]!));
+    final net = userWeek >= netFirstWeek ? netScores() : const <int, double>{};
+    if (net.isNotEmpty || !national || userWeek >= nationalChampionshipWeek) {
+      final rating = net.isNotEmpty
+          ? {for (final s in schools) s: net[s.id] ?? -1e9}
+          : {for (final s in schools) s: schoolRating(s, idx)};
+      // ties keep last week's order
+      final sorted = [...schools]
+        ..sort((a, b) {
+          final c = rating[b]!.compareTo(rating[a]!);
+          return c != 0 ? c : a.nationalRanking.compareTo(b.nationalRanking);
+        });
       for (var i = 0; i < sorted.length; i++) {
         final s = sorted[i];
         final rank = i + 1;
@@ -238,6 +236,7 @@ extension Rankings on League {
         s.nationalRanking = rank;
       }
     }
+
     if (!national && !conference) {
       for (final c in conferences) {
         final members = schools.where((s) => s.conference == c.name).toList();

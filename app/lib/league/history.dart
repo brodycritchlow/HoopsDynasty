@@ -15,9 +15,13 @@ class SchoolSeason {
     required this.nationalRank,
     required this.prestigeBefore,
     required this.prestigeAfter,
+    this.firstFour = 0,
   });
 
   final int season, school, coach, wins, losses;
+
+  /// The First Four (not in the original): 0 not in it, 1 won it, 2 lost it (round is then 1).
+  final int firstFour;
 
   /// National tournament: 0 none, 1..6 the round of the last game, 7 champion.
   final int round;
@@ -38,6 +42,7 @@ class SchoolSeason {
     'nationalRank': nationalRank,
     'prestigeBefore': prestigeBefore,
     'prestigeAfter': prestigeAfter,
+    if (firstFour != 0) 'ff': firstFour,
   };
 
   factory SchoolSeason.fromJson(Map<String, dynamic> j) => SchoolSeason(
@@ -52,7 +57,11 @@ class SchoolSeason {
     nationalRank: j['nationalRank'] as int,
     prestigeBefore: j['prestigeBefore'] as int,
     prestigeAfter: j['prestigeAfter'] as int,
+    firstFour: (j['ff'] as int?) ?? 0,
   );
+
+  /// The season's national tournament result ("First Four" for a play-in loss).
+  String get resultName => firstFour == 2 ? 'First Four' : roundName(round);
 }
 
 /// The league's season (saveLeagueHistory): the national champion.
@@ -139,3 +148,15 @@ class PlayerSeason {
     stats: Map<String, int>.from(j['stats'] as Map),
   );
 }
+
+/// The national tournament result of a history row.
+String roundName(int round) => switch (round) {
+  1 => 'First Round',
+  2 => 'Second Round',
+  3 => 'Super Sixteen',
+  4 => 'Excellent Eight',
+  5 => 'Finishing Four',
+  6 => 'Terrific Two',
+  7 => 'Nat. Champions',
+  _ => 'No Tournament Bid',
+};

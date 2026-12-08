@@ -2,6 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
+export '../../league/history.dart' show roundName;
+
 import '../../league/archive.dart';
 import '../../league/awards.dart';
 import '../../league/history.dart';
@@ -13,18 +15,6 @@ import '../app_state.dart';
 
 /// Shared pieces of the School, Coach and Conference pages (their _buildSchoolHistory,
 /// _buildSchoolRecords / _buildNationalRecords and _buildHallOfFame sections).
-
-/// The national tournament result of a history row.
-String roundName(int round) => switch (round) {
-  1 => 'First Round',
-  2 => 'Second Round',
-  3 => 'Super Sixteen',
-  4 => 'Excellent Eight',
-  5 => 'Finishing Four',
-  6 => 'Terrific Two',
-  7 => 'Nat. Champions',
-  _ => 'No Tournament Bid',
-};
 
 Widget emptyNote(BuildContext context, String text) => Padding(
   padding: const EdgeInsets.all(24),
@@ -65,7 +55,7 @@ class SeasonHistoryList extends StatelessWidget {
                   '${h.wins}-${h.losses}${h.conferenceRound == 5 ? ' · Conference Champions' : ''}',
                   style: style.bold(size: 15),
                 ),
-                subtitle: Text('${roundName(h.round)} · $who${user ? ' (You)' : ''}', style: style.plain(size: 13)),
+                subtitle: Text('${h.resultName} · $who${user ? ' (You)' : ''}', style: style.plain(size: 13)),
                 trailing: Text('#${h.nationalRank}', style: style.plain(size: 14, color: style.greyText)),
               );
             },
@@ -288,11 +278,12 @@ void showHallOfFamer(BuildContext context, HallOfFamer h) {
 }
 
 /// Tournament wins and losses from history rows: a round-r exit is r − 1 wins and a loss; champions
-/// win six.
+/// win six; a First Four win is one more (a First Four loss is the round-1 exit).
 (int, int) tournamentRecord(Iterable<SchoolSeason> rows) {
   var w = 0, l = 0;
   for (final h in rows) {
     if (h.round == 0) continue;
+    if (h.firstFour == 1) w++;
     if (h.round == 7) {
       w += 6;
     } else {

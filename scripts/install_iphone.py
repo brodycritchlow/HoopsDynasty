@@ -116,6 +116,11 @@ def main():
     print('Close Campus Dynasty before the save backup starts.', flush=True)
     device = select_device(args.device)
     if not args.skip_build:
+        ios_build = APP / 'build' / 'ios'
+        if ios_build.exists():
+            # Nix-store Flutter copies read-only artifacts (e.g. Flutter.framework.dSYM)
+            # that Flutter then cannot delete on the next build.
+            run(['chmod', '-R', 'u+w', str(ios_build)])
         run(['flutter', 'build', 'ios', '--release'])
     bundle = APP / 'build' / 'ios' / 'iphoneos' / 'Runner.app'
     if not (bundle / 'Info.plist').is_file():

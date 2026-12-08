@@ -40,6 +40,7 @@ enum _Stage {
   none('No league'),
   inSeason('Season, week 11'),
   conferenceTournament('Conference tournament'),
+  firstFour('First Four (week 35, still to play; you coach a First Four school)'),
   nationalTournament('National tournament'),
   coachProgress('Offseason: Upgrade Coach (42)'),
   carousel('Offseason: carousel (43)'),
@@ -94,6 +95,8 @@ final _entries = <_Entry>[
   _Entry('Edit Conference', _Stage.inSeason, (l) => EditConferenceScreen(conference: l!.userSchool.conference)),
   _Entry('Edit Player', _Stage.inSeason, (l) => EditPlayerScreen(player: l!.rosters[l.userSchoolId]!.first)),
   _Entry('Conference Tournament', _Stage.conferenceTournament, (_) => const ConferenceTournamentScreen()),
+  _Entry('First Four (bracket)', _Stage.firstFour, (_) => const NationalTournamentScreen()),
+  _Entry('First Four (dashboard)', _Stage.firstFour, (_) => const Shell()),
   _Entry('National Tournament', _Stage.nationalTournament, (_) => const NationalTournamentScreen()),
   _Entry('Awards', _Stage.nationalTournament, (_) => const AwardsScreen()),
   _Entry('Upgrade Coach', _Stage.coachProgress, (_) => const CoachProgressScreen()),
@@ -138,6 +141,16 @@ League _leagueAt(GameData data, _Stage stage) {
       simTo(11);
     case _Stage.conferenceTournament:
       simTo(32);
+    case _Stage.firstFour:
+      simTo(35);
+      // take over a First Four school, so the dashboard shows the user's own play-in game
+      final ff = l.firstFour.lastOrNull;
+      if (ff != null && l.firstFourOf(l.userSchoolId) == null) {
+        l.userCoach.userCoach = 0;
+        l.userSchoolId = ff.home.id;
+        final c = l.coachBySchool[ff.home.id]!..userCoach = 1;
+        l.userCoachIds.add(c.id);
+      }
     case _Stage.nationalTournament:
       simTo(36);
     case _Stage.coachProgress:

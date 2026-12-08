@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../create/player_create.dart';
+import '../../create/rivals.dart';
 import '../../model/player.dart';
 import '../../model/school.dart';
 import '../../util/helpers.dart';
@@ -94,6 +95,10 @@ class _EditConferenceScreenState extends State<EditConferenceScreen> {
         ..conference = name
         ..prestige = bind(s.prestige, renamed.lower, renamed.upper);
     }
+    for (final r in league.realignments) {
+      if (r.from == old) r.from = name;
+      if (r.to == old) r.to = name;
+    }
     final bracket = league.conferenceTournament.remove(old);
     if (bracket != null) league.conferenceTournament[name] = bracket;
     app.leagueChanged();
@@ -152,6 +157,38 @@ class _EditSchoolScreenState extends State<EditSchoolScreen> {
   late final _primary = TextEditingController(text: widget.school.primaryColor);
   late final _secondary = TextEditingController(text: widget.school.secondaryColor);
   late String _font = widget.school.font;
+  late int _rival = widget.school.nationalRival;
+
+  /// National Rival (not in the original): schools in other conferences, nearest first. Played in
+  /// rivalry week from next season's schedule on.
+  Widget _nationalRival() {
+    final league = context.app.league!;
+    final options = NationalRivals.candidates(league.schools, league.data, widget.school);
+    final current = league.schoolById[_rival];
+    // a rival who has since joined the conference still shows (choosing None or another clears it)
+    if (current != null && !options.contains(current)) options.insert(0, current);
+    return DropdownButtonFormField<int>(
+      initialValue: _rival < 0 ? -1 : _rival,
+      isExpanded: true,
+      decoration: const InputDecoration(
+        labelText: 'National Rival',
+        helperText: 'Out of conference, nearest first. Played in rivalry week from next season.',
+      ),
+      items: [
+        const DropdownMenuItem(value: -1, child: Text('None')),
+        for (final o in options)
+          DropdownMenuItem(
+            value: o.id,
+            child: Text(
+              '${o.school} (${o.homeState}, ${o.conference})'
+              '${o.nationalRival >= 0 && o.nationalRival != widget.school.id ? ' - rival of ${league.schoolById[o.nationalRival]!.school}' : ''}',
+              overflow: TextOverflow.ellipsis,
+            ),
+          ),
+      ],
+      onChanged: (v) => setState(() => _rival = v ?? -1),
+    );
+  }
 
   void _save() {
     if (!_form.currentState!.validate()) return;
@@ -163,6 +200,8 @@ class _EditSchoolScreenState extends State<EditSchoolScreen> {
       ..font = _font
       ..primaryColor = _primary.text.trim().replaceAll('#', '').toUpperCase()
       ..secondaryColor = _secondary.text.trim().replaceAll('#', '').toUpperCase();
+    final league = app.league!;
+    NationalRivals.set(league.schoolById, widget.school, league.schoolById[_rival]);
     app.leagueChanged();
     Navigator.of(context).pop(true);
   }
@@ -226,6 +265,7 @@ class _EditSchoolScreenState extends State<EditSchoolScreen> {
           onChanged: (_) => setState(() {}),
           validator: _hex,
         ),
+        _nationalRival(),
       ],
     );
   }

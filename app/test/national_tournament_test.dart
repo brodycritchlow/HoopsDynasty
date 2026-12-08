@@ -1,3 +1,6 @@
+import 'package:campus_dynasty/ui/screens/page_sections.dart';
+import 'package:campus_dynasty/league/offseason.dart';
+
 import 'dart:convert';
 import 'dart:io';
 
@@ -80,8 +83,20 @@ void main() {
     expect(League.nationalGameTitle(6, 0), 'Terrific Two');
   });
 
-  test('the field: 68 - every conference champion plus the best-ranked rest; the First Four', () {
+  test('the field: 68 - every conference champion plus the best NET rest; the First Four', () {
     final l = toWeek(35);
+    // the First Four is its own round at the start of week 35: four games still to play, each pair's
+    // first school holding its bracket slot
+    expect(l.firstFourPending, isTrue);
+    expect(l.firstFour.length, 4);
+    expect(l.thisWeek.take(4), l.firstFour);
+    for (final m in l.firstFour) {
+      expect(m.away.seed, m.home.seed);
+      expect(l.seedLabel(m.away), '${m.home.seed} (First Four)');
+    }
+    l.simWeek();
+    expect(l.userWeek, 35, reason: 'the First Four does not end the week');
+    expect(l.firstFourPending, isFalse);
     final r1 = l.nationalTournament.single;
     expect(r1.length, 32);
     final field = <School>[for (var i = 0; i < 32; i++) r1[i].home, for (var i = 31; i >= 0; i--) r1[i].away];
@@ -104,7 +119,8 @@ void main() {
     expect(entrants.length, 68);
     final champs = [for (final c in l.conferences) l.conferenceChampion(c.name)!];
     expect(entrants.containsAll(champs), isTrue);
-    // at-large bids go by ranking: everyone better-ranked than the worst at-large team is in
+    // at-large bids go by the national ranking (the NET by then): everyone better-ranked than the worst
+    // at-large team is in
     final atLarge = entrants.where((s) => !champs.contains(s)).toList();
     final worst = atLarge.map((s) => s.nationalRanking).reduce((a, b) => a > b ? a : b);
     expect(l.schools.where((s) => s.nationalRanking < worst).every(entrants.contains), isTrue);
@@ -113,7 +129,8 @@ void main() {
     for (var i = 0; i < 64; i++) {
       expect(field[i].seed, i ~/ 4 + 1);
     }
-    expect(l.schools.where((s) => !field.contains(s)).every((s) => s.seed == 0), isTrue);
+    // First Four losers keep the seed line they played for
+    expect(l.schools.where((s) => !field.contains(s) && !ffLosers.contains(s)).every((s) => s.seed == 0), isTrue);
     expect(
       entrants.every((s) => s.tournamentAppearances == 1 && l.coachBySchool[s.id]!.tournamentAppearances == 1),
       isTrue,
@@ -142,11 +159,13 @@ void main() {
     }
   });
 
-  test('six rounds, regions stay together, one champion, rankings unfreeze at the end', () {
+  test('six rounds, regions stay together, one champion, the NET moves through the tournament', () {
     final l = toWeek(35);
-    final frozen = {for (final s in l.schools) s.id: s.nationalRanking};
-    l.simWeek();
-    expect({for (final s in l.schools) s.id: s.nationalRanking}, frozen); // frozen during the tournament
+    // the NET keeps moving through the tournament (the original froze its poll)
+    final before = {for (final s in l.schools) s.id: s.nationalRanking};
+    l.simWeek(); // the First Four
+    l.simWeek(); // the First Round
+    expect({for (final s in l.schools) s.id: s.nationalRanking}, isNot(before));
     l.simNationalTournamentToEnd();
     expect(l.userWeek, 41);
     expect(l.canSimWeek, isFalse);
@@ -173,9 +192,8 @@ void main() {
     expect(champ.nationalTitles, 1);
     expect(l.coachBySchool[champ.id]!.nationalTitles, 1);
     expect(l.news.last.story, '${champ.id == l.userSchoolId ? 'You' : champ.school} won the National Tournament.');
-    // the title game bonus in schoolRating (+49 champion, +36 runner-up) moves rankings after week 40
-    expect({for (final s in l.schools) s.id: s.nationalRanking}, isNot(frozen));
-    expect(champ.nationalRanking, lessThanOrEqualTo(4));
+    // six tournament wins lift the champion's NET
+    expect(champ.nationalRanking, lessThanOrEqualTo(25));
     expect(l.isSchoolEliminated(champ.id), isTrue); // week 41+: the season is over for everyone
   });
 
@@ -246,7 +264,7 @@ void main() {
     expect(l.nationalChampion, isNotNull);
   });
 
-  testWidgets('the bracket opens with a First Four tab of the play-in games', (tester) async {
+  testWidgets('the bracket opens on the First Four while it is still to play', (tester) async {
     tester.view.physicalSize = const Size(1170, 2532);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -261,8 +279,45 @@ void main() {
         .state<NavigatorState>(find.byType(Navigator).first)
         .push(MaterialPageRoute<void>(builder: (_) => const NationalTournamentScreen()));
     await settle(tester);
-    await tester.tap(find.widgetWithText(Tab, 'First Four'));
-    await settle(tester);
-    expect(find.textContaining('First Four · for a'), findsNWidgets(4));
+    expect(find.textContaining('First Four · '), findsNWidgets(4));
+    expect(find.byTooltip('Watch Game Live'), findsWidgets);
+  });
+
+  test('the user\'s own First Four: its own game, saved while still to play, and in the season history', () {
+    final l = toWeek(35);
+    // take over a First Four school
+    final m = l.firstFour.last;
+    l.userCoach.userCoach = 0;
+    l.userSchoolId = m.home.id;
+    l.coachBySchool[m.home.id]!.userCoach = 1;
+    expect(l.scheduledGame(l.userSchoolId, 35), m, reason: 'the next game is the First Four game');
+    expect(l.currentWeekName, 'First Four');
+    expect(l.userEliminated, isFalse);
+
+    // a save made now keeps the First Four still to play
+    final back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.firstFourPending, isTrue);
+    expect(
+      [for (final x in back.firstFour) (x.home.id, x.away.id)],
+      [for (final x in l.firstFour) (x.home.id, x.away.id)],
+    );
+
+    l.simWeek();
+    final g = l.firstFourGame(m)!;
+    final won = g.wonBy(l.userSchoolId);
+    expect(
+      l.news.any(
+        (n) => n.story.startsWith(won ? 'You beat ' : 'You lost to ') && n.story.endsWith('in the First Four.'),
+      ),
+      isTrue,
+    );
+    expect(l.userEliminated, !won);
+    l.simNationalTournamentToEnd();
+    l.offseasonRecords();
+    final row = l.schoolHistory.lastWhere((h) => h.school == l.userSchoolId);
+    expect(row.firstFour, won ? 1 : 2);
+    if (!won) expect(row.resultName, 'First Four');
+    final (tw, _) = tournamentRecord([row]);
+    expect(tw, won ? row.round : 0, reason: 'a First Four win counts as a tournament win');
   });
 }

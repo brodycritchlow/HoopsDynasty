@@ -1,6 +1,9 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../league/carousel.dart';
+import '../../league/nil.dart';
 import '../../league/rankings.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -20,7 +23,8 @@ class CarouselScreen extends StatefulWidget {
 }
 
 class _CarouselScreenState extends State<CarouselScreen> {
-  /// _buildFilter: Sort By Program Rating, Prestige or Interest (the user's chance).
+  /// _buildFilter: Sort By Program Rating, Prestige or Interest (the user's chance); NIL (not in the
+  /// original) sorts by the coming NIL fund.
   String _sort = 'Program Rating';
 
   @override
@@ -144,11 +148,19 @@ class _CarouselScreenState extends State<CarouselScreen> {
     final week = league.carousel;
     final original = style.mode == UiMode.original;
 
+    // each school's NIL fund for the coming recruiting class: granted from these same figures when
+    // recruiting opens (league/nil.dart grantNilFunds)
+    int nil(int id) {
+      final i = league.nilIncome(league.schoolById[id]!);
+      return i.base + i.gate + i.buyGames + i.carry;
+    }
+
     List<int> sortedJobs() {
       int key(int id) {
         final s = league.schoolById[id]!;
         return switch (_sort) {
           'Prestige' => s.prestige,
+          'NIL' => nil(id),
           'Interest' => week!.chances[id] ?? -1,
           _ => league.programRating(s),
         };
@@ -168,7 +180,10 @@ class _CarouselScreenState extends State<CarouselScreen> {
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
         leading: SchoolAvatar(s, size: 44),
         title: Text(s.school, style: style.bold(size: 18)),
-        subtitle: Text('${s.ssnw}-${s.ssnl}', style: style.plain(size: 15)),
+        subtitle: Text(
+          '${s.ssnw}-${s.ssnl} · Prestige ${s.prestige} · NIL ${nilMoney(math.max(0, nil(id)))}',
+          style: style.plain(size: 15),
+        ),
         trailing: SizedBox(
           width: 46,
           height: 46,
@@ -232,7 +247,7 @@ class _CarouselScreenState extends State<CarouselScreen> {
                         dropdownColor: style.frontColor,
                         style: style.plain(color: style.greyText, size: 17),
                         items: [
-                          for (final o in const ['Program Rating', 'Prestige', 'Interest'])
+                          for (final o in const ['Program Rating', 'Prestige', 'NIL', 'Interest'])
                             DropdownMenuItem(value: o, child: Text(o)),
                         ],
                         onChanged: (v) => setState(() => _sort = v!),
