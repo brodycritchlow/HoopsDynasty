@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'archive.dart';
 import 'legacy.dart';
+import 'midseason.dart';
 import 'awards.dart';
 import '../create/league_create.dart';
 import '../create/schedule_create.dart';
@@ -179,6 +180,14 @@ class League {
 
   /// Conference moves, announced and made (league/realignment.dart).
   final List<Realignment> realignments = [];
+
+  /// This season's mid-season tournaments (league/midseason.dart), and next season's while the user picks
+  /// one on Custom Schedule (null otherwise). Saved.
+  List<MidseasonEvent> events = [];
+  List<MidseasonEvent>? plannedEvents;
+
+  /// This season's other neutral-site games (showcases, the user's neutral picks; MidseasonEvents.siteKey).
+  Set<int> neutralSiteKeys = {};
 
   /// Conferences inviting the user's school, waiting for the user's answer (null: none), and the season
   /// of the last realignment wave (a declined invitation counts as one). Saved.
@@ -373,7 +382,10 @@ class League {
       l.rosters[p.schoolid]!.add(p);
     }
     l.lastPlayerId = nextId - 1;
-    l.schedule = ScheduleFactory(l.rng).create(l.schools, liteMode: options.liteMode);
+    l.events = l.planEvents();
+    final factory = ScheduleFactory(l.rng);
+    l.schedule = factory.create(l.schools, liteMode: options.liteMode, events: l.eventFields);
+    l.keepNeutralSites(factory);
     l.recordBuyGames();
     l.coaches = [];
     var coachId = 0;
@@ -629,6 +641,7 @@ class League {
   /// [week]: the week the game is filed under (the First Four is played at selection, filed in week 35).
   GameResult playGame(Matchup m, {bool live = false, int? week}) {
     final engine = GameEngine(rng, userWeek: userWeek, momentum: momentum);
+    final neutral = isNeutralSite(week ?? userWeek, m.home.id, m.away.id);
     // simConferenceTournament passes both schools' conference seeds to gameEngine,
     // simNationalTournament their national seeds (schoolSeed)
     final conf = inConferenceTournament, nat = inNationalTournament;
@@ -642,6 +655,7 @@ class League {
       homeSeed: conf ? m.home.conferenceRanking : (nat ? m.home.seed : 0),
       awaySeed: conf ? m.away.conferenceRanking : (nat ? m.away.seed : 0),
       live: live,
+      neutral: neutral,
     );
     _postgame(r);
     final played = PlayedGame(userSeason, week ?? userWeek, r);
@@ -678,6 +692,7 @@ class League {
     for (final s in schools) {
       (weeklyRanks[s.id] ??= []).add(s.nationalRanking);
     }
+    if (isEventWeek(userWeek)) advanceEvents(userWeek);
     if (userWeek == regularSeasonFinaleWeek) {
       _buildConferenceTournament();
     } else if (tournament && userWeek < conferenceChampionshipWeek) {

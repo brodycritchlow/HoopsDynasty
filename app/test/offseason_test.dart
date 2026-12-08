@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/midseason.dart';
 import 'package:campus_dynasty/league/offseason.dart';
 import 'package:campus_dynasty/league/transfers.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
@@ -314,9 +315,18 @@ void main() {
     final picked = (tester.widget<ListTile>(pickTile).title! as Text).data!;
     await tester.tap(pickTile);
     await settle(tester);
+    // the mid-season tournament: take another invitation
+    final other = l.eventInvitations(l.plannedEvents!).firstWhere((i) => i.partner != null);
+    await tester.tap(find.text('Change'));
+    await settle(tester);
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text(other.event.name)));
+    await settle(tester);
+    expect(find.text(other.event.name), findsWidgets);
     await tester.tap(find.text('Continue'));
     await waitFor(tester, find.text('Week 1 - 2020'));
     expect(l.userSeason, 2);
+    expect(l.eventOf(l.userSchoolId)!.name, other.event.name);
+    expect(l.plannedEvents, isNull);
     final week1 = l.scheduledGame(l.userSchoolId, 1)!;
     expect(week1.home.id == l.userSchoolId ? week1.away.school : week1.home.school, picked);
     expect(week1.home.id, isNot(l.userSchoolId)); // even weeks (0-based): the opponent hosts

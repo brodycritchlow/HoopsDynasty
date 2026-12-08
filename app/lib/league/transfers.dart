@@ -340,6 +340,7 @@ extension Transfers on League {
     final sorted = [...recruits]
       ..sort((a, b) => RecruitFactory.recruitComposite(b).compareTo(RecruitFactory.recruitComposite(a)));
     RecruitFactory(data, rng).createRecruitingRankings(sorted);
+    RecruitFactory.rateTransfers(recruits);
   }
 
   /// A transfer commits: the player himself joins the school (jersey changed only if taken).

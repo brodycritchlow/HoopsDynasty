@@ -355,3 +355,32 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   players, 13+ scholarships, transfer recruits without a portal player, notification indices) logged as
   WARN once per new issue. Settings > Logs copies a bug report: version, device, the open game, counts,
   then the last 400 entries; "Problems only" shows errors and warnings.
+
+## Non-conference schedule, mid-season tournaments, transfer stars (2026-12-08)
+
+- **[Differs] Program types set the non-conference schedule** (`app/lib/create/program_type.dart`,
+  `schedule_create.dart`). The original balanced home and away for everyone. Now the six strongest
+  conferences are power conferences (top 2% of programs nationally = blue bloods, prestige 75+ elite),
+  other conferences of prestige 45+ are mid-major (prestige 62+ elite), the rest low-major, and a 14-game
+  non-conference schedule aims at: blue blood 8 home / 1 away / 5 neutral, elite power 8/2/4, power 9/2/3,
+  elite mid-major 6/4/4, mid-major 5/6/3, low-major 4/8/2 (measured: within ~1 game,
+  `test/schedule_hosting_test.dart`). Hosts are picked by each school's home share; conference venues
+  balance on conference games only; rivalry-week games trade home and away. Neutral "showcase" games
+  (weeks 8-14) top up the neutral count beyond the tournament's three (at most two).
+- **[Differs] Mid-season tournaments** (`app/lib/league/midseason.dart`, `ui/screens/midseason_screen.dart`):
+  ~80% of schools play an 8-team bracket on neutral courts in weeks 5-7 (winners play winners, losers
+  play losers: three games each, places 1-8), named events (invented; the best event keeps the first
+  name every year), tiered Elite / Major / Mid-Major / Showcase by prestige, no conference mates in a
+  field. Rounds 2-3 join the schedule as results come in (Schedule tab: "Opponent TBD"). Neutral games
+  get no home court in the engine and the prediction, count as neutral for NET and the quads, and are
+  never buy games. Champions of elite and major events and the user's finish are news (the user's a
+  Notification). Drawer: Mid-Season Tournaments (all events by tier, tap for the bracket).
+- **Custom Schedule picks the tournament**: next season's events are planned when the screen opens; the
+  user's school can take one of up to four invitations (its own, plus events a tier either side whose
+  field it fits: it trades places with the member closest in prestige, no conference mates). Each week's
+  venue is Home / Away / Neutral, defaulting to the program type's line above.
+- **[Differs] Transfers have their own star scale** (`RecruitFactory.rateTransfers`): within each year's
+  portal, top 0.5% 5★, top 6% 4★, top 40% 3★, the rest 2★ (on the high-school scale college players read
+  0-5★ almost at random: 261 0★ and 46 5★ of ~1,400). Saved per recruit; older saves are rated on load.
+- The Roster tab's Auto-Sort Lineup sits in the Starters header (always available), the warning banner
+  only when the lineup is out of order.

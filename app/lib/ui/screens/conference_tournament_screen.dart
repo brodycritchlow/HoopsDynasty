@@ -4,6 +4,7 @@ import 'box_score_screen.dart';
 import 'game_preview_screen.dart';
 import '../../create/schedule_create.dart';
 import '../../league/league.dart';
+import '../../league/midseason.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -21,6 +22,7 @@ class _Bracket {
     required this.futureTitle,
     required this.seedOf,
     this.order,
+    this.futureGames,
   });
   final String title;
   final List<String> tabs;
@@ -30,6 +32,9 @@ class _Bracket {
   final String Function(int round, int n) futureTitle;
   final int Function(School) seedOf;
   final List<Matchup> Function(int round, List<Matchup> games)? order;
+
+  /// Placeholder games in a round not set yet (default: halving each round, as in a knockout bracket).
+  final int Function(int round)? futureGames;
 
   /// Tabs before round 1 (the national tournament's First Four).
   List<(String, Widget)> preTabs = const [];
@@ -88,7 +93,12 @@ Widget _bracketScaffold(BuildContext context, _Bracket b) {
               )
             else
               // _buildFutureTournamentRow: 2^(rounds - round) empty games
-              ListView(children: [for (var i = 1; i <= 1 << (n - r); i++) _FutureGameCard(title: b.futureTitle(r, i))]),
+              ListView(
+                children: [
+                  for (var i = 1; i <= (b.futureGames?.call(r) ?? 1 << (n - r)); i++)
+                    _FutureGameCard(title: b.futureTitle(r, i)),
+                ],
+              ),
         ],
       ),
     ),
@@ -197,6 +207,37 @@ class NationalTournamentScreen extends StatelessWidget {
               ),
             ),
         ],
+    );
+  }
+}
+
+/// A mid-season tournament's bracket (league/midseason.dart), laid out like the other brackets: one tab
+/// per round (Quarterfinals, Semifinals, Final Round), four games each; seeds are the field's.
+class EventBracketScreen extends StatelessWidget {
+  const EventBracketScreen({super.key, required this.event});
+  final MidseasonEvent event;
+
+  @override
+  Widget build(BuildContext context) {
+    final league = context.app.league!;
+    final rounds = <List<Matchup>>[];
+    for (var r = 1; r <= MidseasonEvents.rounds; r++) {
+      final games = league.eventRound(event, r);
+      if (games == null) break;
+      rounds.add(games);
+    }
+    return _bracketScaffold(
+      context,
+      _Bracket(
+        title: event.name,
+        tabs: const ['Quarterfinals', 'Semifinals', 'Final Round'],
+        firstWeek: MidseasonEvents.firstWeek,
+        rounds: rounds,
+        gameTitle: MidseasonEvents.gameLabel,
+        futureTitle: (r, i) => MidseasonEvents.gameLabel(r, i - 1),
+        seedOf: (s) => event.field.indexOf(s.id) + 1,
+        futureGames: (_) => 4,
+      ),
     );
   }
 }

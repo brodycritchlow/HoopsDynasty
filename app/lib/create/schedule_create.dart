@@ -1,4 +1,5 @@
 import '../model/school.dart';
+import 'program_type.dart';
 import '../util/helpers.dart';
 
 typedef Matchup = ({School home, School away});
@@ -21,6 +22,73 @@ class ScheduleFactory {
   static const buyHostPrestige = 60;
   static const buyGap = 20;
 
+  /// Mid-season tournaments (league/midseason.dart): schedule index of round 1 (week 5) and the rounds.
+  static const eventFirstWeek = 4;
+  static const eventRounds = 3;
+  static bool isEventIndex(int week) => week >= eventFirstWeek && week < eventFirstWeek + eventRounds;
+
+  /// Round 1 of a seeded 8-school field: 1v8, 4v5, 2v7, 3v6 (the better seed listed first).
+  static List<(School, School)> eventFirstRound(List<School> f) => [
+    (f[0], f[7]),
+    (f[3], f[4]),
+    (f[1], f[6]),
+    (f[2], f[5]),
+  ];
+
+  /// Non-conference games hosted and played so far (prestige-based hosting).
+  final Map<int, int> _ncHome = {}, _ncGames = {};
+
+  /// Program types for this schedule (home shares and showcase games follow [ProgramType.targets]).
+  late ProgramTypes _types;
+
+  /// Neutral-site games made here (schedule index, home id, away id): the mid-season tournaments' first
+  /// round, showcase games and the user's neutral picks. The league keeps them (league/midseason.dart).
+  final List<(int, int, int)> neutralSites = [];
+
+  /// Neutral showcase games each school still wants (weeks 8-14, after the tournaments).
+  final Map<int, int> _showcaseNeed = {};
+  static const showcaseWeeks = (first: 7, last: 13);
+
+  void _planShowcases(List<School> schools, Set<int> inEvent) {
+    for (final s in schools) {
+      final want = _types.of(s).targets.neutral - (inEvent.contains(s.id) ? eventRounds : 0);
+      if (want > 0) _showcaseNeed[s.id] = want.clamp(0, 2);
+    }
+  }
+
+  /// This week's showcases among [pool]: schools still wanting one, best first, each paired with the next
+  /// one from another conference it hasn't met. Returns the pairs (better school listed first).
+  List<(School, School)> _showcases(List<School> pool) {
+    final needy = pool.where((s) => (_showcaseNeed[s.id] ?? 0) > 0).toList()
+      ..sort((a, b) => b.prestige.compareTo(a.prestige));
+    final out = <(School, School)>[];
+    while (needy.length >= 2) {
+      final a = needy.removeAt(0);
+      final b = needy.where((o) => o.conference != a.conference && !_opponents[a.id]!.contains(o)).firstOrNull;
+      if (b == null) continue;
+      needy.remove(b);
+      _showcaseNeed[a.id] = _showcaseNeed[a.id]! - 1;
+      _showcaseNeed[b.id] = _showcaseNeed[b.id]! - 1;
+      out.add((a, b));
+    }
+    return out;
+  }
+
+  /// The share of its home-or-away non-conference games [s] hosts (ProgramType.homeShare).
+  double homeShareTarget(School s) => _types.of(s).homeShare;
+
+  /// The host of a non-conference game: the school furthest below its [homeShareTarget].
+  School _prestigeHost(School a, School b) {
+    double need(School s) => homeShareTarget(s) * ((_ncGames[s.id] ?? 0) + 1) - (_ncHome[s.id] ?? 0);
+    final na = need(a), nb = need(b);
+    if ((na - nb).abs() > 1e-9) return na > nb ? a : b;
+    return _homeGames[a.id]!.length <= _homeGames[b.id]!.length ? a : b;
+  }
+
+  /// Conference games [s] has hosted (conference venues balance on these alone, so hosting most
+  /// non-conference games doesn't push a big program onto the road in conference play).
+  int _confHome(School s) => _homeGames[s.id]!.where((o) => o.conference == s.conference).length;
+
   bool _wantsBuyGame(School host) => host.prestige >= buyHostPrestige && rng.nextInt(3) == 0;
   bool _canVisit(School host, School s) => s.conference != host.conference && !_opponents[host.id]!.contains(s);
 
@@ -35,9 +103,13 @@ class ScheduleFactory {
     School? user,
     List<School>? custom,
     List<bool>? customHome,
+    List<List<School>> events = const [],
+    List<bool>? customNeutral,
+    Map<String, int>? conferencePrestige,
   }) {
     final weeks = List.generate(30, (_) => <Matchup>[]);
     _opponents = {for (final s in schools) s.id: []};
+    _types = ProgramTypes(schools, conferencePrestige: conferencePrestige);
     _homeGames = {for (final s in schools) s.id: []};
     final byConference = <String, List<School>>{};
     for (final s in schools) {
@@ -45,10 +117,23 @@ class ScheduleFactory {
     }
     // the original handled 16-school conferences only; any other universe uses the general schedule
     if (byConference.values.any((c) => c.length != 16)) {
-      return _createGeneral(schools, byConference, user: user, custom: custom, customHome: customHome);
+      return _createGeneral(schools, byConference, user: user, custom: custom, customHome: customHome, events: events);
     }
 
-    void add(int week, School home, School away) {
+    void add(int week, School home, School away, {bool neutral = false}) {
+      if (neutral) {
+        weeks[week].add((home: home, away: away));
+        _opponents[home.id]!.add(away);
+        _opponents[away.id]!.add(home);
+        neutralSites.add((week, home.id, away.id));
+        return;
+      }
+      if (home.conference != away.conference) {
+        _ncHome[home.id] = (_ncHome[home.id] ?? 0) + 1;
+        for (final x in [home, away]) {
+          _ncGames[x.id] = (_ncGames[x.id] ?? 0) + 1;
+        }
+      }
       weeks[week].add((home: home, away: away));
       _opponents[home.id]!.add(away);
       _homeGames[home.id]!.add(away);
@@ -58,16 +143,44 @@ class ScheduleFactory {
     bool canHost(School s, int week) => _homeGames[s.id]!.length <= week / 2.0;
 
     // ---- non-conference weeks
+    final inEvent = {
+      for (final f in events)
+        for (final s in f) s.id,
+    };
+    for (final f in events) {
+      for (final (a, b) in eventFirstRound(f)) {
+        add(eventFirstWeek, a, b, neutral: true);
+      }
+    }
+    _planShowcases(schools, inEvent);
     for (var week = 0; week < 14; week++) {
       final pool = [...schools];
-      if (user != null && custom != null && week < custom.length) {
+      // mid-season tournament weeks: their schools play in the event (later rounds join as they're set)
+      if (isEventIndex(week)) pool.removeWhere((s) => inEvent.contains(s.id));
+      if (user != null &&
+          custom != null &&
+          week < custom.length &&
+          pool.contains(user) &&
+          pool.contains(custom[week])) {
         final opp = custom[week];
-        (customHome != null && week < customHome.length ? customHome[week] : week.isOdd)
-            ? add(week, user, opp)
-            : add(week, opp, user);
+        if (customNeutral != null && week < customNeutral.length && customNeutral[week]) {
+          add(week, user, opp, neutral: true);
+        } else {
+          (customHome != null && week < customHome.length ? customHome[week] : week.isOdd)
+              ? add(week, user, opp)
+              : add(week, opp, user);
+        }
         pool
           ..remove(opp)
           ..remove(user);
+      }
+      if (week >= showcaseWeeks.first && week <= showcaseWeeks.last) {
+        for (final (a, b) in _showcases(pool)) {
+          add(week, a, b, neutral: true);
+          pool
+            ..remove(a)
+            ..remove(b);
+        }
       }
       for (var k = 0, n = pool.length ~/ 2; k < n; k++) {
         final home = rng.randomFromList(pool.where((s) => canHost(s, week))) ?? rng.randomFromList(pool)!;
@@ -85,7 +198,9 @@ class ScheduleFactory {
             ) ??
             rng.randomFromList(pool)!;
         pool.remove(away);
-        add(week, home, away);
+        // a buy game is the big program's home game; otherwise the venue goes by prestige
+        final host = cupcake != null ? home : _prestigeHost(home, away);
+        add(week, host, identical(host, home) ? away : home);
       }
     }
 
@@ -140,7 +255,7 @@ class ScheduleFactory {
         pool.remove(a);
         var b = pool.firstWhere((s) => s.conferenceRival == a.id, orElse: () => rng.randomFromList(pool)!);
         pool.remove(b);
-        if (_homeGames[a.id]!.length > _homeGames[b.id]!.length) {
+        if (_confHome(a) > _confHome(b)) {
           final t = a;
           a = b;
           b = t;
@@ -159,7 +274,7 @@ class ScheduleFactory {
       var stuck = false;
       for (var k = 0, n = conf.length ~/ 2; k < n; k++) {
         final home =
-            rng.randomFromList(pool.where((s) => _homeGames[s.id]!.length <= week / 2.0)) ?? rng.randomFromList(pool)!;
+            rng.randomFromList(pool.where((s) => _confHome(s) <= (week - 15) / 2.0)) ?? rng.randomFromList(pool)!;
         pool.remove(home);
         final fresh = pool.where((s) => !_opponents[home.id]!.contains(s) && s.id != home.conferenceRival).toList();
         School away;
@@ -193,13 +308,38 @@ class ScheduleFactory {
     School? user,
     List<School>? custom,
     List<bool>? customHome,
+    List<List<School>> events = const [],
+    List<bool>? customNeutral,
   }) {
     final weeks = List.generate(30, (_) => <Matchup>[]);
     final busy = List.generate(30, (_) => <int>{});
-    void add(int week, School a, School b, {School? host}) {
-      // the school with fewer home games hosts
-      final home = host ?? (_homeGames[a.id]!.length <= _homeGames[b.id]!.length ? a : b);
+    School fewerHome(School a, School b) =>
+        (a.conference == b.conference
+            ? _confHome(a) <= _confHome(b)
+            : _homeGames[a.id]!.length <= _homeGames[b.id]!.length)
+        ? a
+        : b;
+    void add(int week, School a, School b, {School? host, bool neutral = false}) {
+      if (neutral) {
+        weeks[week].add((home: a, away: b));
+        _opponents[a.id]!.add(b);
+        _opponents[b.id]!.add(a);
+        neutralSites.add((week, a.id, b.id));
+        busy[week]
+          ..add(a.id)
+          ..add(b.id);
+        return;
+      }
+      // conference games: the school with fewer home games hosts; non-conference: by prestige
+      final nonConference = a.conference != b.conference;
+      final home = host ?? (nonConference ? _prestigeHost(a, b) : fewerHome(a, b));
       final away = identical(home, a) ? b : a;
+      if (nonConference) {
+        _ncHome[home.id] = (_ncHome[home.id] ?? 0) + 1;
+        for (final x in [a, b]) {
+          _ncGames[x.id] = (_ncGames[x.id] ?? 0) + 1;
+        }
+      }
       weeks[week].add((home: home, away: away));
       _opponents[home.id]!.add(away);
       _homeGames[home.id]!.add(away);
@@ -219,11 +359,25 @@ class ScheduleFactory {
       }
     }
 
+    // mid-season tournaments: round 1 now, the schools kept free for rounds 2 and 3
+    for (final f in events) {
+      for (final (a, b) in eventFirstRound(f)) {
+        add(eventFirstWeek, a, b, neutral: true);
+      }
+      for (var w = eventFirstWeek + 1; w < eventFirstWeek + eventRounds; w++) {
+        busy[w].addAll(f.map((s) => s.id));
+      }
+    }
+    _planShowcases(schools, {
+      for (final f in events)
+        for (final s in f) s.id,
+    });
+
     for (var week = 0; week < 30; week++) {
       final free = schools.where((s) => !busy[week].contains(s.id)).toList();
       bool isFree(School s) => free.contains(s);
-      void pair(School a, School b, {School? host}) {
-        add(week, a, b, host: host);
+      void pair(School a, School b, {School? host, bool neutral = false}) {
+        add(week, a, b, host: host, neutral: neutral);
         free
           ..remove(a)
           ..remove(b);
@@ -232,13 +386,21 @@ class ScheduleFactory {
       if (user != null && custom != null && week < 14 && week < custom.length) {
         final opp = custom[week];
         final userHosts = customHome != null && week < customHome.length ? customHome[week] : null;
-        if (isFree(user) && isFree(opp)) pair(user, opp, host: userHosts == null ? null : (userHosts ? user : opp));
+        final neutral = customNeutral != null && week < customNeutral.length && customNeutral[week];
+        if (isFree(user) && isFree(opp)) {
+          pair(user, opp, host: userHosts == null || neutral ? null : (userHosts ? user : opp), neutral: neutral);
+        }
+      }
+      if (week >= showcaseWeeks.first && week <= showcaseWeeks.last) {
+        for (final (a, b) in _showcases(free)) {
+          pair(a, b, neutral: true);
+        }
       }
       if (week == 14) {
         for (final s in [...free]) {
           if (!isFree(s) || s.nationalRival < 0) continue;
           final rival = free.where((o) => o.id == s.nationalRival).firstOrNull;
-          if (rival != null) pair(s, rival);
+          if (rival != null) pair(s, rival, host: fewerHome(s, rival)); // rivals trade home games
         }
       }
       rng.shuffleList(free);

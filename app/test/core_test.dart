@@ -108,10 +108,13 @@ void main() {
     test('schedule: 30 weeks, everyone plays once a week, structure by week type', () {
       final sch = league.schedule;
       expect(sch.length, 30);
+      // weeks 6-7: mid-season tournament schools wait for their next round (set as results come in)
+      final inEvents = league.events.length * 8;
       for (var w = 0; w < 30; w++) {
-        expect(sch[w].length, 128, reason: 'week $w');
+        final later = w == 5 || w == 6;
+        expect(sch[w].length, later ? 128 - inEvents ~/ 2 : 128, reason: 'week $w');
         final ids = sch[w].expand((m) => [m.home.id, m.away.id]).toList();
-        expect(ids.toSet().length, 256, reason: 'week $w');
+        expect(ids.toSet().length, later ? 256 - inEvents : 256, reason: 'week $w');
       }
       for (var w = 15; w < 29; w++) {
         expect(sch[w].every((m) => m.home.conference == m.away.conference), isTrue, reason: 'week $w');
@@ -128,8 +131,10 @@ void main() {
         // conference play; ~3% of conference slots in practice.
         expect(conf.toSet().length, greaterThanOrEqualTo(11), reason: '${s.school} conference foes');
         expect(conf.last, s.conferenceRival);
+        // non-conference venues follow prestige (not in the original): big programs host ~20 of 30,
+        // low-majors ~11 (schedule_hosting_test.dart checks the shares)
         final homes = sch.where((w) => w.any((m) => m.home.id == s.id)).length;
-        expect(homes, inInclusiveRange(12, 18), reason: '${s.school} home games');
+        expect(homes, inInclusiveRange(8, 22), reason: '${s.school} home games');
       }
     });
   });
@@ -139,7 +144,8 @@ void main() {
       final league = League.create(data, userSchoolId: 0, seed: 7);
       final rng = Rng(11);
       for (var i = 0; i < 60; i++) {
-        final m = league.schedule[i % 30][i % 128];
+        final week = league.schedule[i % 30];
+        final m = week[i % week.length];
         final r = GameEngine(rng, userWeek: 1 + i % 30, momentum: (_) => 0).play(
           m.home,
           m.away,

@@ -51,7 +51,7 @@ String ratingDisplay(int v, {bool overall = false}) {
 /// star1..star5 (functions/player.dart): composite thresholds for the five stars.
 const starThresholds = RecruitFactory.starThresholds;
 
-/// The recruit's stars: filled up to the last threshold his composite reaches, outlined after.
+/// The recruit's stars (RecruitFactory.recruitStars; a transfer's on the portal scale), outlined after.
 class RecruitStars extends StatelessWidget {
   const RecruitStars(this.recruit, {super.key, this.size = 15});
   final Recruit recruit;
@@ -59,12 +59,12 @@ class RecruitStars extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = RecruitFactory.recruitComposite(recruit);
+    final stars = RecruitFactory.recruitStars(recruit);
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        for (final t in starThresholds)
-          Icon(c >= t ? Icons.star : Icons.star_border, size: size, color: OriginalStyle.cdPrimary),
+        for (var i = 0; i < starThresholds.length; i++)
+          Icon(i < stars ? Icons.star : Icons.star_border, size: size, color: OriginalStyle.cdPrimary),
       ],
     );
   }

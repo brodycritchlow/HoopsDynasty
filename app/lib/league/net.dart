@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'league.dart';
+import 'midseason.dart';
 
 /// NET (not in the original): a results-only rating modelled on the NCAA Evaluation Tool. From
 /// [netFirstWeek] it is the national ranking (league/rankings.dart updateRankings), so selection,
@@ -33,16 +34,7 @@ extension Net on League {
     for (final g in thisSeasonGames) {
       final r = g.result;
       final poss = math.max(50.0, (_possessions(r.homeBox) + _possessions(r.awayBox)) / 2);
-      games.add(
-        _Game(
-          r.home.id,
-          r.away.id,
-          r.homeScore.toDouble(),
-          r.awayScore.toDouble(),
-          poss,
-          g.week > regularSeasonFinaleWeek,
-        ),
-      );
+      games.add(_Game(r.home.id, r.away.id, r.homeScore.toDouble(), r.awayScore.toDouble(), poss, isNeutralGame(g)));
     }
     if (games.isEmpty) return const {};
 

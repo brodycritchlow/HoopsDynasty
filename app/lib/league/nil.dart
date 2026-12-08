@@ -5,6 +5,7 @@ import '../model/recruit.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'midseason.dart';
 import 'offseason.dart';
 import 'recruiting.dart';
 
@@ -70,7 +71,7 @@ extension Nil on League {
     buyGames.clear();
     for (var week = 0; week < math.min(buyGameWeeks, schedule.length); week++) {
       for (final m in schedule[week]) {
-        if (isBuyGame(m.home, m.away)) {
+        if (isBuyGame(m.home, m.away) && !isNeutralSite(week + 1, m.home.id, m.away.id)) {
           buyGames.add(BuyGame(week: week, home: m.home.id, away: m.away.id, guarantee: buyGuarantee(m.home, m.away)));
         }
       }

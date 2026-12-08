@@ -1,4 +1,5 @@
 import '../league/league.dart';
+import '../league/midseason.dart';
 import '../model/player.dart';
 import '../model/school.dart';
 import 'recap_facts.dart';
@@ -99,7 +100,7 @@ class GameFacts extends RecapFacts {
       lines(l),
       rivalry,
       streak,
-      g.week > regularSeasonFinaleWeek,
+      league.isNeutralGame(g),
       r.home,
       pct(wBox),
       pct(lBox),

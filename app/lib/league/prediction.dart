@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../model/school.dart';
 import 'league.dart';
+import 'midseason.dart';
 import 'rankings.dart';
 
 /// matchupPrediction's result.
@@ -58,7 +59,7 @@ extension Predictions on League {
         : (userWeek > regularSeasonFinaleWeek ? s.conferenceRanking : 0);
     final hs = seedOf(home), as = seedOf(away);
     final div = userWeek <= conferenceChampionshipWeek ? 10 : (userWeek <= 37 ? 4 : 2);
-    final homeCourt = userWeek <= regularSeasonFinaleWeek ? 3 : 0;
+    final homeCourt = userWeek <= regularSeasonFinaleWeek && !isNeutralSite(userWeek, home.id, away.id) ? 3 : 0;
     int edge(num off, num def, int seedGap) => (0.5 * (0.5 * (off - def) + seedGap / div)).round();
     final hOff = edge(hc?.off ?? 50, ac?.def ?? 50, as - hs) + homeCourt + (0.5 * momentum(home)).round();
     final hDef = edge(hc?.def ?? 50, ac?.off ?? 50, as - hs) + (0.5 * momentum(home)).round();

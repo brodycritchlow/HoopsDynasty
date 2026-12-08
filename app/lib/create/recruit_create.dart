@@ -59,10 +59,32 @@ class RecruitFactory {
   /// star1..star5 (functions/player.dart): composite thresholds for the five stars.
   static const starThresholds = [0.53, 0.59, 0.64, 0.71, 0.78];
 
-  /// His stars, 0-5.
+  /// His stars, 0-5; a transfer's on the portal's own scale once rated ([rateTransfers]).
   static int recruitStars(Recruit r) {
+    if (r.isTransfer && r.transferStars > 0) return r.transferStars;
     final c = recruitComposite(r);
     return starThresholds.where((t) => c >= t).length;
+  }
+
+  /// The share of each year's transfers rated 5, 4 and 3 stars or better (not in the original): like the
+  /// real portal ratings, a handful of 5-stars, ~6% 4-stars or better, ~40% 3-stars or better, the rest 2.
+  static const transferStarShares = [0.005, 0.06, 0.40];
+
+  /// Rates the class's transfers against each other by composite ([transferStarShares]). On the high
+  /// school scale a college player's composite reads 0-5 stars almost at random.
+  static void rateTransfers(Iterable<Recruit> recruits) {
+    final tr = recruits.where((r) => r.isTransfer).toList()
+      ..sort((a, b) => recruitComposite(b).compareTo(recruitComposite(a)));
+    for (var i = 0; i < tr.length; i++) {
+      final top = (i + 1) / tr.length;
+      tr[i].transferStars = top <= transferStarShares[0]
+          ? 5
+          : top <= transferStarShares[1]
+          ? 4
+          : top <= transferStarShares[2]
+          ? 3
+          : 2;
+    }
   }
 
   static double recruitComposite(Recruit r) {

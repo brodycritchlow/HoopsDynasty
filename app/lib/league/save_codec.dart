@@ -11,6 +11,7 @@ import '../model/player.dart';
 import '../model/school.dart';
 import '../news/news_ai.dart';
 import '../util/helpers.dart';
+import '../create/recruit_create.dart';
 import '../model/recruit.dart';
 import 'carousel.dart';
 import 'history.dart';
@@ -18,6 +19,7 @@ import 'recruiting.dart';
 import 'league.dart';
 import 'nil.dart';
 import 'transfers.dart';
+import 'midseason.dart';
 import 'realignment.dart';
 
 /// Save format version; bump when the layout changes and add a migration in [leagueFromSave].
@@ -72,6 +74,9 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     'schoolHistory': [for (final h in l.schoolHistory) h.toJson()],
     'leagueHistory': [for (final h in l.leagueHistory) h.toJson()],
     if (l.realignments.isNotEmpty) 'realignments': [for (final r in l.realignments) r.toJson()],
+    if (l.events.isNotEmpty) 'events': [for (final e in l.events) e.toJson()],
+    if (l.plannedEvents != null) 'plannedEvents': [for (final e in l.plannedEvents!) e.toJson()],
+    if (l.neutralSiteKeys.isNotEmpty) 'neutralSites': l.neutralSiteKeys.toList(),
     if (l.conferenceInvitation != null) 'conferenceInvitation': l.conferenceInvitation!.toJson(),
     if (l.realignmentWaveSeason > 0) 'realignmentWaveSeason': l.realignmentWaveSeason,
     if (l.rivalryHeatSeeded) 'rivalryHeatSeeded': true,
@@ -220,6 +225,11 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   for (final h in (j['leagueHistory'] as List?) ?? const []) {
     l.leagueHistory.add(LeagueSeason.fromJson(h as Map<String, dynamic>));
   }
+  l.events = [for (final e in (j['events'] as List?) ?? const []) MidseasonEvent.fromJson(e as Map<String, dynamic>)];
+  if (j['plannedEvents'] case final List planned) {
+    l.plannedEvents = [for (final e in planned) MidseasonEvent.fromJson(e as Map<String, dynamic>)];
+  }
+  l.neutralSiteKeys = {...((j['neutralSites'] as List?) ?? const []).cast<int>()};
   final invitation = j['conferenceInvitation'] as Map<String, dynamic>?;
   if (invitation != null) l.conferenceInvitation = ConferenceInvitation.fromJson(invitation);
   l.realignmentWaveSeason = (j['realignmentWaveSeason'] as int?) ?? 0;
@@ -248,6 +258,8 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   for (final r in (j['recruits'] as List?) ?? const []) {
     l.recruits.add(Recruit.fromJson(r as Map<String, dynamic>));
   }
+  // a save from before transfers had their own star scale
+  if (l.recruits.any((r) => r.isTransfer && r.transferStars == 0)) RecruitFactory.rateTransfers(l.recruits);
   for (final t in (j['targets'] as List?) ?? const []) {
     final target = Target.fromJson(t as Map<String, dynamic>);
     l.targets.putIfAbsent(target.recruit, () => []).add(target);

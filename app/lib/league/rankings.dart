@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'midseason.dart';
 import 'net.dart';
 
 /// Weekly rankings: `schoolRating` and its helpers (functions/school.dart) and the ranking part of
@@ -17,14 +18,15 @@ double roundTo(double x, int places) {
 
 /// One row of the original per-school schedule table, for games already played this season.
 class SchoolGame {
-  SchoolGame(this.opponent, this.win, this.week, {this.home = false});
+  SchoolGame(this.opponent, this.win, this.week, {this.home = false, bool? neutral})
+    : neutral = neutral ?? week > regularSeasonFinaleWeek;
   final School opponent;
   final bool win;
   final int week;
 
-  /// Played at home (regular season); tournament games are on neutral courts.
+  /// Played at home (when not [neutral]); tournament and mid-season event games are on neutral courts.
   final bool home;
-  bool get neutral => week > regularSeasonFinaleWeek;
+  final bool neutral;
 }
 
 /// The season's results by school, built once per ranking pass (the original read the
@@ -36,8 +38,9 @@ class SeasonIndex {
     }
     for (final g in l.thisSeasonGames) {
       final r = g.result;
-      bySchool[r.home.id]?.add(SchoolGame(r.away, r.homeWon, g.week, home: true));
-      bySchool[r.away.id]?.add(SchoolGame(r.home, !r.homeWon, g.week));
+      final neutral = l.isNeutralGame(g);
+      bySchool[r.home.id]?.add(SchoolGame(r.away, r.homeWon, g.week, home: true, neutral: neutral));
+      bySchool[r.away.id]?.add(SchoolGame(r.home, !r.homeWon, g.week, neutral: neutral));
     }
   }
   final Map<int, List<SchoolGame>> bySchool = {};

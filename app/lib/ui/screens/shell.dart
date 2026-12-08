@@ -13,6 +13,7 @@ import 'conference_invitation_screen.dart';
 import 'conference_tournament_screen.dart';
 import 'dashboard_tabs.dart';
 import 'loading_sim_screen.dart';
+import 'midseason_screen.dart';
 import 'offseason_screens.dart';
 import 'rankings_screen.dart';
 import 'rivalries_screen.dart';
@@ -139,6 +140,12 @@ class _ShellState extends State<Shell> {
               _navItem(Icons.account_tree, 'Conference Tournament', () => _push(const ConferenceTournamentScreen())),
             if (league.userWeek > conferenceChampionshipWeek)
               _navItem(Icons.emoji_events, 'National Tournament', () => _push(const NationalTournamentScreen())),
+            if (league.events.isNotEmpty && league.userWeek <= nationalChampionshipWeek + 1)
+              _navItem(
+                Icons.account_tree_outlined,
+                'Mid-Season Tournaments',
+                () => _push(const MidseasonEventsScreen()),
+              ),
             _navItem(Icons.history, 'History', () => _push(const HistoryScreen())),
             _navItem(Icons.local_fire_department, 'Rivalries', () => _push(const RivalriesScreen())),
             if (league.userWeek > conferenceChampionshipWeek && league.userWeek < coachProgressWeek)

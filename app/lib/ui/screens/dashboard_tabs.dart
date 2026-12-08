@@ -7,6 +7,7 @@ import 'school_page.dart';
 import '../../league/archive.dart';
 import '../../create/schedule_create.dart' show Matchup;
 import '../../league/league.dart';
+import '../../league/midseason.dart';
 import '../../league/offseason.dart' show Offseason;
 import '../../league/selection.dart';
 import '../../model/coach.dart';
@@ -15,6 +16,7 @@ import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
 import 'box_score_screen.dart';
+import 'midseason_screen.dart' show openEventBracket;
 import 'roster_screen.dart';
 import 'shell.dart';
 import 'story_screen.dart';
@@ -199,19 +201,17 @@ class RosterTab extends StatelessWidget {
               ),
             ],
           ),
-        if (mine && !unsorted)
-          Align(
-            alignment: Alignment.centerRight,
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
-              child: TextButton.icon(
-                onPressed: autoSort,
-                icon: const Icon(Icons.sort, size: 18),
-                label: Text('Auto-Sort Lineup', style: style.bold(size: 14)),
-              ),
-            ),
-          ),
-        style.section(title: 'Starters', children: depth(1).map(row).toList()),
+        style.section(
+          title: 'Starters',
+          trailing: mine && !unsorted
+              ? TextButton.icon(
+                  onPressed: autoSort,
+                  icon: const Icon(Icons.sort, size: 18),
+                  label: Text('Auto-Sort Lineup', style: style.bold(size: 14)),
+                )
+              : null,
+          children: depth(1).map(row).toList(),
+        ),
         style.section(title: 'Reserves', children: depth(2).map(row).toList()),
         style.section(title: 'Bench Warmers', children: depth(3).map(row).toList()),
         fabFiller,
@@ -237,8 +237,24 @@ class ScheduleTab extends StatelessWidget {
       return (m.home.id == me.id ? m.away : m.home).conference == me.conference;
     }
 
+    // the school's mid-season tournament (weeks 5-7) gets its own section
+    final event = league.eventOf(me.id);
+    bool isEventGame(int week) => event != null && league.isEventWeek(week);
+
     Widget row(int week) {
       final m = league.scheduledGame(me.id, week);
+      if (m == null && isEventGame(week)) {
+        // the next round is set once this one is played
+        return ListTile(
+          leading: SizedBox(width: 40, child: Icon(Icons.account_tree, color: style.greyText)),
+          title: Text('Opponent TBD', style: style.plain(color: style.greyText, size: 17)),
+          subtitle: Text(
+            '${week == MidseasonEvents.firstWeek + 1 ? 'Semifinal or Consolation' : 'Final Round'} · Week $week',
+            style: style.plain(size: 15),
+          ),
+          onTap: () => openEventBracket(context, event!),
+        );
+      }
       if (m == null) {
         // a bye (odd conference or odd universe size)
         return ListTile(
@@ -251,10 +267,19 @@ class ScheduleTab extends StatelessWidget {
       final g = league.playedGame(me.id, week);
       final tournament = week > regularSeasonFinaleWeek;
       final seed = week > conferenceChampionshipWeek ? opp.seed : opp.conferenceRanking;
+      final eventGame = isEventGame(week);
+      final label = eventGame ? league.eventGameLabel(me.id, week)?.split(' · ').last : null;
       return ListTile(
         leading: g == null ? SchoolAvatar(opp, white: true) : resultBadge(g.wonBy(me.id)),
-        title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournament ? seed : null),
-        subtitle: Text(tournament ? weekName(week) : opp.record, style: style.plain(size: 15)),
+        title: ScheduleSchoolTitle(
+          opponent: opp,
+          home: home || eventGame,
+          seed: tournament ? seed : (eventGame ? event!.field.indexOf(opp.id) + 1 : null),
+        ),
+        subtitle: Text(
+          tournament ? weekName(week) : (label != null ? '$label · ${opp.record}' : opp.record),
+          style: style.plain(size: 15),
+        ),
         trailing: g == null ? null : Text(scoreLine(g, me.id), style: style.plain(size: 16)),
         onTap: g == null ? () => showSchoolSheet(context, opp) : () => openGame(context, g),
       );
@@ -282,9 +307,21 @@ class ScheduleTab extends StatelessWidget {
           title: 'Non-Conference',
           children: [
             for (var w = 1; w <= 30; w++)
-              if (!isConference(w)) row(w),
+              if (!isConference(w) && !isEventGame(w)) row(w),
           ],
         ),
+        if (event != null)
+          style.section(
+            title: event.name,
+            trailing: TextButton(
+              onPressed: () => openEventBracket(context, event),
+              child: Text('Bracket', style: style.bold(size: 14)),
+            ),
+            children: [
+              for (var w = MidseasonEvents.firstWeek; w < MidseasonEvents.firstWeek + MidseasonEvents.rounds; w++)
+                row(w),
+            ],
+          ),
         style.section(
           title: 'Conference',
           children: [

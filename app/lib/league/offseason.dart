@@ -14,6 +14,7 @@ import 'history.dart';
 import 'archive.dart';
 import 'selection.dart';
 import 'league.dart';
+import 'midseason.dart';
 import 'nil.dart';
 import 'transfers.dart';
 import 'rankings.dart';
@@ -597,7 +598,7 @@ extension Offseason on League {
   /// team ratings; records cleared; national and conference rankings by schoolRating (which also
   /// become the initial rankings); then the season starts at week 1.
   /// newSeasonUpdate(customSchedule): [custom] holds the user's 14 non-conference opponents.
-  void newSeason({List<School>? custom, List<bool>? customHome}) {
+  void newSeason({List<School>? custom, List<bool>? customHome, List<bool>? customNeutral}) {
     // before the bracket is cleared: which of the finished season's games were the First Four
     final firstFour = {
       for (final g in thisSeasonGames)
@@ -625,8 +626,21 @@ extension Offseason on League {
     recruitingRivalries();
     // custom universes made before national rivals were generated get them now
     if (data.isCustom && schools.every((s) => s.nationalRival < 0)) NationalRivals.assign(schools, data);
-    schedule = ScheduleFactory(rng)
-        .create(schools, liteMode: options.liteMode, user: userSchool, custom: custom, customHome: customHome);
+    // the mid-season tournaments: the ones planned on Custom Schedule (with the user's pick), else fresh
+    events = plannedEvents ?? planEvents();
+    plannedEvents = null;
+    final scheduler = ScheduleFactory(rng);
+    schedule = scheduler.create(
+      schools,
+      liteMode: options.liteMode,
+      user: userSchool,
+      custom: custom,
+      customHome: customHome,
+      customNeutral: customNeutral,
+      events: eventFields,
+      conferencePrestige: {for (final c in conferences) c.name: c.prestige},
+    );
+    keepNeutralSites(scheduler);
     recordBuyGames();
     pruneNilDeals();
     conferenceTournament.clear();

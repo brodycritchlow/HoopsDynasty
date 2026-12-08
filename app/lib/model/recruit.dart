@@ -71,6 +71,9 @@ class Recruit {
   int transferPlayer = -1, transferFrom = -1;
   bool get isTransfer => transferPlayer >= 0;
 
+  /// A transfer's stars on the portal's own scale (RecruitFactory.rateTransfers); 0 until rated.
+  int transferStars = 0;
+
   Map<String, dynamic> toJson() => {
     'id': id,
     'firstname': firstname,
@@ -114,6 +117,7 @@ class Recruit {
     'stateRank': stateRank,
     if (isTransfer) 'transferPlayer': transferPlayer,
     if (isTransfer) 'transferFrom': transferFrom,
+    if (transferStars > 0) 'transferStars': transferStars,
   };
 
   factory Recruit.fromJson(Map<String, dynamic> j) =>
@@ -160,5 +164,6 @@ class Recruit {
         ..posrank = j['posrank'] as int
         ..stateRank = j['stateRank'] as int
         ..transferPlayer = (j['transferPlayer'] as int?) ?? -1
-        ..transferFrom = (j['transferFrom'] as int?) ?? -1;
+        ..transferFrom = (j['transferFrom'] as int?) ?? -1
+        ..transferStars = (j['transferStars'] as int?) ?? 0;
 }

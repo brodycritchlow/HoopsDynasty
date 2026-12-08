@@ -125,6 +125,7 @@ class GameEngine {
     int awaySeed = 0,
     int homeSeed = 0,
     bool live = false,
+    bool neutral = false,
   }) {
     _home = home;
     _away = away;
@@ -140,7 +141,8 @@ class GameEngine {
     // ---- team ratings (coach off/def, seeds, home court, momentum)
     final seedDiff = awaySeed - homeSeed;
     num weekDiv() => userWeek <= 34 ? 4 : (userWeek <= 37 ? 0.5 : 1.5);
-    final homeCourt = userWeek <= 30 ? 3 : 0;
+    // home court: regular-season games not on a neutral floor (mid-season tournaments are)
+    final homeCourt = userWeek <= 30 && !neutral ? 3 : 0;
     double homeOff =
         0.5 * (0.5 * (homeCoach.off - awayCoach.def) + seedDiff / weekDiv()) + homeCourt + 0.5 * momentum(home);
     double homeDef =

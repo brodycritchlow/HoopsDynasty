@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:campus_dynasty/create/recruit_create.dart';
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/carousel.dart';
 import 'package:campus_dynasty/league/league.dart';
@@ -227,5 +228,33 @@ void main() {
     final p = l.rosters[l.userSchoolId]!.first;
     l.rosters[l.schools.firstWhere((s) => s.id != l.userSchoolId).id]!.add(p);
     expect(l.sanityIssues().join('\n'), contains('on two rosters'));
+  });
+
+  test('transfers are rated on their own scale: a few 5-stars, mostly 2-3 stars, none below 2', () {
+    final l = toRetention();
+    l.startRecruiting();
+    final tr = l.recruits.where((r) => r.isTransfer).toList();
+    final count = <int, int>{};
+    for (final r in tr) {
+      count.update(RecruitFactory.recruitStars(r), (v) => v + 1, ifAbsent: () => 1);
+    }
+    expect(count.keys.every((k) => k >= 2), isTrue, reason: '$count');
+    expect(count[5]! / tr.length, lessThanOrEqualTo(0.01));
+    expect((count[5]! + count[4]!) / tr.length, closeTo(0.06, 0.01));
+    expect(count[2]! / tr.length, closeTo(0.60, 0.02));
+    // better transfers never rate below worse ones
+    tr.sort((a, b) => RecruitFactory.recruitComposite(b).compareTo(RecruitFactory.recruitComposite(a)));
+    for (var i = 1; i < tr.length; i++) {
+      expect(tr[i].transferStars, lessThanOrEqualTo(tr[i - 1].transferStars));
+    }
+    // saved; an older save without them is rated on load
+    var back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect([for (final r in back.recruits) r.transferStars], [for (final r in l.recruits) r.transferStars]);
+    final json = jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>;
+    for (final r in json['recruits'] as List) {
+      (r as Map).remove('transferStars');
+    }
+    back = leagueFromSave(data, json);
+    expect([for (final r in back.recruits) r.transferStars], [for (final r in l.recruits) r.transferStars]);
   });
 }
