@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/realignment.dart';
 import 'package:campus_dynasty/league/save_store.dart';
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
@@ -71,5 +72,42 @@ void main() {
     await tester.tap(find.text('Delete'));
     await waitFor(tester, find.text('No Saved Games'));
     expect(await tester.runAsync(() => store.list()), isEmpty);
+  });
+
+  testWidgets('Load Game with a conference invitation waiting: the page opens and stays open', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final tmp = Directory.systemTemp.createTempSync('cd_flow');
+    addTearDown(() => tmp.deleteSync(recursive: true));
+    final store = SaveStore(() async => tmp);
+    late League saved;
+    await tester.runAsync(() async {
+      final data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
+      saved = League.create(data, userSchoolId: 3, seed: 5);
+      final me = saved.userSchool;
+      final up = saved.conferences.firstWhere((c) => c.name != me.conference);
+      final out = saved.schools.firstWhere((s) => s.conference == up.name);
+      saved.conferenceInvitation = ConferenceInvitation(
+        season: saved.userSeason,
+        offers: [InvitationOffer(conference: up.name, outgoing: out.id)],
+      );
+      await store.save(saved);
+    });
+    final state = AppState(saves: store)..seenTutorials.addAll(['dashboard', 'newCoach', 'newGame', 'chooseSchool']);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await tester.tap(find.text('Load Game'));
+    await waitFor(tester, find.text(saved.userSchool.school));
+    await tester.tap(find.text(saved.userSchool.school));
+    await waitFor(tester, find.text('Conference Invitation'));
+    // the loading screen closing (and a moment later) must not close the page
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 200));
+    }
+    expect(find.text('Conference Invitation'), findsOneWidget);
+    await tester.tap(find.textContaining('Stay in the'));
+    await settle(tester);
+    expect(find.text('Conference Invitation'), findsNothing);
+    expect(state.league!.conferenceInvitation, isNull);
   });
 }

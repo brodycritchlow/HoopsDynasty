@@ -30,8 +30,9 @@ def device_command(device, *arguments):
     with tempfile.TemporaryDirectory(prefix='campus-dynasty-device-') as directory:
         output = Path(directory) / 'result.json'
         timeout = '300' if arguments[0] in ('copy', 'install') else '30'
-        run(['xcrun', 'devicectl', 'device', *arguments, '--device', device,
-             '--timeout', timeout, '--json-output', str(output)])
+        # Launch treats everything after the bundle ID as app arguments.
+        run(['xcrun', 'devicectl', 'device', *arguments[:2], '--device', device,
+             '--timeout', timeout, '--json-output', str(output), *arguments[2:]])
         with output.open() as stream:
             return json.load(stream)['result']
 

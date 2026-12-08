@@ -7,6 +7,7 @@ import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/nil.dart';
 import 'package:campus_dynasty/league/offseason.dart';
 import 'package:campus_dynasty/league/recruiting.dart';
+import 'package:campus_dynasty/league/sanity.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/league/transfers.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -160,5 +161,71 @@ void main() {
     for (final id in l.userTransfersOut) {
       expect(l.transferOutStatus(id), isNot('In the portal'));
     }
+  });
+
+  test('every transfer out of the user\'s school is a notification, and the summary flag is saved', () {
+    // a seed and school where someone leaves
+    League? l;
+    for (var seed = 1; seed < 40 && l == null; seed++) {
+      final c = toRetention(seed: seed, user: 7);
+      for (final a in [...c.nilAsks]) {
+        a.paid = false;
+      }
+      c.startRecruiting();
+      if (c.userTransfersOut.isNotEmpty) l = c;
+    }
+    final league = l!;
+    expect(league.transferSummaryPending, isTrue);
+    final notified = [for (final i in league.notifications) league.news[i].story];
+    for (final id in league.userTransfersOut) {
+      final p = league.playerById(id)!;
+      expect(notified, contains('${p.position} ${p.name} entered the transfer portal.'));
+    }
+    var back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(league))) as Map<String, dynamic>);
+    expect(back.transferSummaryPending, isTrue);
+    league.transferSummaryPending = false;
+    back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(league))) as Map<String, dynamic>);
+    expect(back.transferSummaryPending, isFalse);
+
+    // where each one ends up is a notification too
+    league.notifications.clear();
+    while (league.inRecruiting) {
+      league.advanceRecruitingWeek();
+    }
+    league.coachRecruitingUpdate();
+    final later = [for (final i in league.notifications) league.news[i].story];
+    for (final id in league.userTransfersOut) {
+      final name = (league.playerById(id) ?? league.formerPlayers[id])!.name;
+      expect(later.where((s) => s.contains(name)), isNotEmpty, reason: '$name: $later');
+    }
+    expect(league.sanityIssues(), isEmpty);
+  });
+
+  test('the consistency checks pass through a season and offseason, and catch a broken roster', () {
+    final l = League.create(data, userSchoolId: 7, seed: 5);
+    expect(l.sanityIssues(), isEmpty);
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    expect(l.sanityIssues(), isEmpty);
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel()
+      ..offseasonPlayers(interactive: true);
+    expect(l.sanityIssues(), isEmpty);
+    l.startRecruiting();
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+      expect(l.sanityIssues(), isEmpty, reason: 'week ${l.userWeek}');
+    }
+    l.coachRecruitingUpdate();
+    expect(l.sanityIssues(), isEmpty);
+    l.newSeason();
+    expect(l.sanityIssues(), isEmpty);
+
+    final p = l.rosters[l.userSchoolId]!.first;
+    l.rosters[l.schools.firstWhere((s) => s.id != l.userSchoolId).id]!.add(p);
+    expect(l.sanityIssues().join('\n'), contains('on two rosters'));
   });
 }

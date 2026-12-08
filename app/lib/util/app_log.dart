@@ -59,6 +59,10 @@ class AppLog {
 
   void info(String message) => _add('INFO ', message);
 
+  /// Something that happened in the game to the user (a player leaving, a move, a firing): the trail to
+  /// check a "it did X silently" report against.
+  void game(String message) => _add('GAME ', message);
+
   void warn(String message) => _add('WARN ', message);
 
   /// Memory in use now and at most this run (resident set), e.g. "mem 412/530 MB".
@@ -96,6 +100,57 @@ class AppLog {
   /// Everything as one text (for Copy).
   String get text => _lines.join('\n');
 
+  /// Describes the open game for [bugReport] (set by the app: school, slot, season, week).
+  String? Function()? describeState;
+
+  /// What to paste into a bug report: the app version, the device, the open game, the errors and
+  /// warnings count, then the last [tail] entries.
+  String bugReport({int tail = 400}) {
+    final b = StringBuffer()
+      ..writeln('Campus Dynasty $appVersion (${kReleaseMode ? 'release' : 'debug'})')
+      ..writeln('Device: ${_platform()}');
+    try {
+      final state = describeState?.call();
+      if (state != null) b.writeln('Game: $state');
+    } catch (e) {
+      b.writeln('Game: ? ($e)');
+    }
+    final errors = _lines.where((l) => l.contains(' ERROR ')).length;
+    final warnings = _lines.where((l) => l.contains(' WARN ')).length;
+    b
+      ..writeln('Log: ${_lines.length} entries, $errors errors, $warnings warnings (${memory()})')
+      ..writeln('---');
+    final from = _lines.length > tail ? _lines.length - tail : 0;
+    for (var i = from; i < _lines.length; i++) {
+      b.writeln(_lines[i]);
+    }
+    return b.toString();
+  }
+
+  static String _platform() {
+    try {
+      return '${Platform.operatingSystem} ${Platform.operatingSystemVersion}';
+    } catch (_) {
+      return '?';
+    }
+  }
+
+  /// Issues the last [checkState] found, so each one is logged once while it lasts.
+  Set<String> _knownIssues = {};
+
+  /// Logs the [issues] a consistency check found that weren't already logged ([where]: what just ran).
+  void checkState(Iterable<String> issues, {required String where}) {
+    final now = issues.toSet();
+    final fresh = now.difference(_knownIssues);
+    _knownIssues = now;
+    if (fresh.isEmpty) return;
+    final shown = fresh.take(10).toList();
+    warn(
+      'Consistency check after $where: ${fresh.length} issue${fresh.length == 1 ? '' : 's'}\n'
+      '${shown.map((i) => '  - $i').join('\n')}${fresh.length > shown.length ? '\n  ...' : ''}',
+    );
+  }
+
   Future<void> clear() async {
     _lines.clear();
     try {
@@ -106,6 +161,62 @@ class AppLog {
 }
 
 AppLog get appLog => AppLog.instance;
+
+/// The app version (pubspec.yaml's; a test keeps them equal).
+const appVersion = '0.9.0+1';
+
+/// Logs the screens the user opens and leaves (the steps to reproduce a bug). A route's screen is the
+/// first widget in it named like `...Screen` / `...Page` (dialogs and sheets are logged by kind).
+class AppLogNavigatorObserver extends NavigatorObserver {
+  @override
+  void didPush(Route<dynamic> route, Route<dynamic>? previousRoute) => _log('Open', route);
+
+  @override
+  void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
+    if (newRoute != null) _log('Replace with', newRoute);
+  }
+
+  @override
+  void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) =>
+      appLog.info('Close ${_names[route] ?? _kind(route)}');
+
+  final _names = Expando<String>();
+
+  void _log(String verb, Route<dynamic> route) {
+    // the route's widgets are built in the next frame
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      final name = _screenName(route);
+      _names[route] = name;
+      appLog.info('$verb $name');
+    });
+  }
+
+  static String _kind(Route<dynamic> route) => switch (route) {
+    PopupRoute() => 'popup',
+    _ => route.settings.name ?? 'screen',
+  };
+
+  static String _screenName(Route<dynamic> route) {
+    final root = route is ModalRoute ? route.subtreeContext : null;
+    if (root == null) return _kind(route);
+    String? found;
+    var budget = 400;
+    void visit(Element e) {
+      if (found != null || --budget < 0) return;
+      final type = e.widget.runtimeType.toString();
+      if (!type.startsWith('_') && (type.endsWith('Screen') || type.endsWith('Page'))) {
+        found = type;
+        return;
+      }
+      e.visitChildElements(visit);
+    }
+
+    if (root is Element) {
+      root.visitChildElements(visit);
+    }
+    return found ?? _kind(route);
+  }
+}
 
 /// Logs the app going to the background and back, and iOS / Android low-memory warnings (the app is
 /// often killed soon after one, with no error to catch).

@@ -11,6 +11,7 @@ import '../style.dart';
 import 'dashboard_tabs.dart' show openPlayer;
 import 'loading_sim_screen.dart';
 import 'carousel_screen.dart';
+import 'conference_invitation_screen.dart';
 import 'recruiting_screen.dart';
 import 'shell.dart' show plainAppBar;
 import 'transfer_screens.dart';
@@ -54,6 +55,11 @@ Future<void> continueOffseason(BuildContext context) async {
   }
   app.leagueChanged(save: false);
   if (!context.mounted) return;
+  // a realignment wave invited the user's school: answer before the season review
+  if (league.conferenceInvitation != null) {
+    await nav.push(MaterialPageRoute(builder: (_) => const ConferenceInvitationScreen()));
+    if (!context.mounted || league.conferenceInvitation != null) return;
+  }
   // between the draft and recruiting: retention
   if (league.inRetention) {
     await nav.push(MaterialPageRoute(builder: (_) => const RetentionScreen()));

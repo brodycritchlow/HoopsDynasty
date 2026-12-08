@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../create/player_create.dart';
@@ -276,17 +278,36 @@ class _EditSchoolScreenState extends State<EditSchoolScreen> {
 const _suffixes = ['', 'Jr.', 'Sr.', 'II', 'III', 'IV'];
 const _positions = ['PG', 'SG', 'SF', 'PF', 'C'];
 
-/// EditPlayer: First / Last Name (1-21), suffix, Position (ratings follow the position), Skin Color,
-/// Hair Color, Hair Style, Beard Style and Jersey Number.
-class EditPlayerScreen extends StatefulWidget {
-  const EditPlayerScreen({super.key, required this.player});
+/// The jersey numbers [p] can wear (Cache.getJerseyNumbers): 0-55 less his teammates' numbers.
+List<int> jerseyChoices(List<Player> roster, Player p) {
+  final taken = {
+    for (final o in roster)
+      if (o.id != p.id) int.tryParse(o.jersey),
+  };
+  return [
+    for (var n = 0; n <= 55; n++)
+      if (!taken.contains(n)) n,
+  ];
+}
+
+/// editPlayer: the Edit Player dialog; true when saved.
+Future<bool?> editPlayer(BuildContext context, Player player) => showDialog<bool>(
+  context: context,
+  builder: (_) => EditPlayerDialog(player: player),
+);
+
+/// EditPlayer (an AlertDialog, as in the original): First Name, Last Name with the suffix dropdown,
+/// Position (ratings follow the position), the avatar, then sliders for Skin Color (1-3), Hair Color
+/// (1-4), Hair Style (0-9), Beard Style (0-4) and Jersey Number (the free numbers); Cancel / Save.
+class EditPlayerDialog extends StatefulWidget {
+  const EditPlayerDialog({super.key, required this.player});
   final Player player;
 
   @override
-  State<EditPlayerScreen> createState() => _EditPlayerScreenState();
+  State<EditPlayerDialog> createState() => _EditPlayerDialogState();
 }
 
-class _EditPlayerScreenState extends State<EditPlayerScreen> {
+class _EditPlayerDialogState extends State<EditPlayerDialog> {
   final _form = GlobalKey<FormState>();
   late final Player p = widget.player;
   late final _first = TextEditingController(text: p.firstname);
@@ -297,17 +318,21 @@ class _EditPlayerScreenState extends State<EditPlayerScreen> {
     final parts = p.appearance.split('_');
     return parts.length >= 4 ? parts.take(4).toList() : ['1', '1', '0', '0'];
   }();
-  late String _jersey = p.jersey;
+  late final List<int> _jerseys = () {
+    final list = jerseyChoices(context.app.league!.rosters[p.schoolid]!, p);
+    final mine = int.tryParse(p.jersey);
+    if (mine != null && !list.contains(mine))
+      list
+        ..add(mine)
+        ..sort();
+    return list;
+  }();
+  late int _jerseyIndex = math.max(0, _jerseys.indexOf(int.tryParse(p.jersey) ?? -1));
+  String get _jersey => '${_jerseys[_jerseyIndex]}';
 
   void _save() {
     if (!_form.currentState!.validate()) return;
     final app = context.app;
-    final league = app.league!;
-    final taken = league.rosters[p.schoolid]!.where((o) => o.id != p.id).map((o) => o.jersey).toSet();
-    if (taken.contains(_jersey)) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text('#$_jersey is already taken.')));
-      return;
-    }
     final suffix = _suffix;
     p
       ..firstname = _first.text.trim()
@@ -330,66 +355,131 @@ class _EditPlayerScreenState extends State<EditPlayerScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final style = context.style;
     final league = context.app.league!;
     final school = league.schoolById[p.schoolid]!;
-    Widget pick(String label, int index, List<String> values, String Function(String) name) =>
-        DropdownButtonFormField<String>(
-          initialValue: values.contains(_look[index]) ? _look[index] : values.first,
-          decoration: InputDecoration(labelText: label),
-          items: [for (final v in values) DropdownMenuItem(value: v, child: Text(name(v)))],
-          onChanged: (v) => setState(() => _look = [..._look]..[index] = v!),
-        );
-    return _EditScaffold(
-      title: 'Edit Player',
-      formKey: _form,
-      onSave: _save,
-      children: [
-        Center(
-          child: PlayerAvatar(appearance: _look.join('_'), jersey: _jersey, school: school, scale: 2.5),
+    final edit = style.bold(size: 20, color: OriginalStyle.cdPrimary);
+    InputDecoration deco(String label) => InputDecoration(
+      labelText: label,
+      labelStyle: style.plain(size: 18),
+      isDense: true,
+      border: InputBorder.none,
+      counterText: '',
+    );
+    Widget slider(String label, double value, double min, double max, String text, ValueChanged<int> set) => ListTile(
+      dense: true,
+      title: Slider(
+        value: value.clamp(min, max),
+        min: min,
+        max: max,
+        divisions: math.max(1, (max - min).round()),
+        label: text,
+        onChanged: (v) => setState(() => set(v.round())),
+      ),
+      subtitle: Center(child: Text(label, style: style.plain(size: 15))),
+    );
+    Widget look(String label, int index, int min, int max) => slider(
+      label,
+      double.tryParse(_look[index]) ?? min.toDouble(),
+      min.toDouble(),
+      max.toDouble(),
+      _look[index],
+      (v) => _look = [..._look]..[index] = '$v',
+    );
+    return AlertDialog(
+      backgroundColor: style.frontColor,
+      elevation: 6,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+      contentPadding: const EdgeInsets.fromLTRB(16, 20, 16, 0),
+      content: SizedBox(
+        width: 420,
+        child: Form(
+          key: _form,
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ListTile(
+                  title: TextFormField(
+                    controller: _first,
+                    maxLength: 21,
+                    textCapitalization: TextCapitalization.words,
+                    style: edit,
+                    decoration: deco('First Name'),
+                    validator: (v) => _length(v, 'Empty First Name', 1, 21, 'Invalid Length (1-21)'),
+                  ),
+                ),
+                ListTile(
+                  title: TextFormField(
+                    controller: _last,
+                    maxLength: 21,
+                    textCapitalization: TextCapitalization.words,
+                    style: edit,
+                    decoration: deco('Last Name'),
+                    validator: (v) => _length(v, 'Empty Last Name', 1, 21, 'Invalid Length (1-21)'),
+                  ),
+                  trailing: DropdownButton<String>(
+                    value: _suffix,
+                    underline: const SizedBox.shrink(),
+                    dropdownColor: style.frontColor,
+                    items: [
+                      for (final s in _suffixes)
+                        DropdownMenuItem(
+                          value: s,
+                          child: Text(s, style: edit),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _suffix = v!),
+                  ),
+                ),
+                ListTile(
+                  leading: Text('Position', style: style.plain(size: 20)),
+                  trailing: DropdownButton<String>(
+                    value: _position,
+                    dropdownColor: style.frontColor,
+                    items: [
+                      for (final s in _positions)
+                        DropdownMenuItem(
+                          value: s,
+                          child: Text(s, style: edit),
+                        ),
+                    ],
+                    onChanged: (v) => setState(() => _position = v!),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 20),
+                  child: PlayerAvatar(appearance: _look.join('_'), jersey: _jersey, school: school, scale: 2.5),
+                ),
+                look('Skin Color', 0, 1, 3),
+                look('Hair Color', 1, 1, 4),
+                look('Hair Style', 2, 0, 9),
+                look('Beard Style', 3, 0, 4),
+                slider(
+                  'Jersey Number',
+                  _jerseyIndex.toDouble(),
+                  0,
+                  (_jerseys.length - 1).toDouble(),
+                  _jersey,
+                  (v) => _jerseyIndex = v,
+                ),
+              ],
+            ),
+          ),
         ),
-        TextFormField(
-          controller: _first,
-          decoration: const InputDecoration(labelText: 'First Name'),
-          validator: (v) => _length(v, 'Empty First Name', 1, 21, 'Invalid Length (1-21)'),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(false),
+          child: Text('Cancel', style: style.plain(size: 18)),
         ),
-        TextFormField(
-          controller: _last,
-          decoration: const InputDecoration(labelText: 'Last Name'),
-          validator: (v) => _length(v, 'Empty Last Name', 1, 21, 'Invalid Length (1-21)'),
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: _suffix,
-          decoration: const InputDecoration(labelText: 'Suffix'),
-          items: [for (final s in _suffixes) DropdownMenuItem(value: s, child: Text(s.isEmpty ? 'None' : s))],
-          onChanged: (v) => setState(() => _suffix = v!),
-        ),
-        DropdownButtonFormField<String>(
-          initialValue: _position,
-          decoration: const InputDecoration(labelText: 'Position'),
-          items: [for (final s in _positions) DropdownMenuItem(value: s, child: Text(s))],
-          onChanged: (v) => setState(() => _position = v!),
-        ),
-        pick('Skin Color', 0, ['1', '2', '3'], (v) => const {'1': 'Light', '2': 'Medium', '3': 'Dark'}[v]!),
-        pick('Hair Color', 1, [
-          '1',
-          '2',
-          '3',
-          '4',
-        ], (v) => const {'1': 'Blond', '2': 'Red', '3': 'Brown', '4': 'Black'}[v]!),
-        pick('Hair Style', 2, [for (var i = 0; i < 10; i++) '$i'], (v) => 'Style ${int.parse(v) + 1}'),
-        pick('Beard Style', 3, [for (var i = 0; i < 5; i++) '$i'], (v) => v == '0' ? 'None' : 'Style $v'),
-        DropdownButtonFormField<String>(
-          initialValue: _jersey,
-          decoration: const InputDecoration(labelText: 'Jersey Number'),
-          items: [
-            for (final j in {
-              _jersey,
-              for (var i = 0; i <= 5; i++)
-                for (var k = 0; k <= 5; k++) '${i == 0 ? '' : i}$k',
-            })
-              DropdownMenuItem(value: j, child: Text('#$j')),
-          ],
-          onChanged: (v) => setState(() => _jersey = v!),
+        FilledButton(
+          onPressed: _save,
+          style: FilledButton.styleFrom(
+            backgroundColor: OriginalStyle.cdPrimary,
+            shape: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(8))),
+          ),
+          child: Text('Save', style: style.bold(size: 18, color: Colors.white)),
         ),
       ],
     );

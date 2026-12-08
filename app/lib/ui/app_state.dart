@@ -10,6 +10,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../data/game_data.dart';
 import '../league/league.dart';
+import '../league/sanity.dart';
 import '../league/save_store.dart';
 import '../news/news_ai.dart';
 import 'style.dart';
@@ -101,12 +102,14 @@ class AppState extends ChangeNotifier {
   void startLeague(League l) {
     appLog.step('League: ${l.userSchool.school}, season ${l.userSeason}, week ${l.userWeek}');
     league = l;
+    checkLeague('new game');
     notifyListeners();
     if (l.saveId == null) save();
   }
 
   /// Every change to the league autosaves, like the original, which wrote straight to SQLite.
   void leagueChanged({bool save = true}) {
+    checkLeague(league?.currentWeekName ?? 'change');
     notifyListeners();
     if (save) this.save();
   }
@@ -129,6 +132,26 @@ class AppState extends ChangeNotifier {
     });
   }
 
+  /// Runs the league's consistency checks and logs new issues ([where]: what just happened). Never throws.
+  void checkLeague(String where) {
+    final l = league;
+    if (l == null) return;
+    try {
+      appLog.checkState(l.sanityIssues(), where: where);
+    } on Object catch (e, st) {
+      appLog.error(e, st, context: 'Consistency check after $where');
+    }
+  }
+
+  /// One line on the open game for bug reports.
+  String? describeGame() {
+    final l = league;
+    if (l == null) return null;
+    return '${l.userSchool.school} (slot ${l.saveId}), season ${l.userSeason} (${l.seasonYear}), '
+        'week ${l.userWeek} ${l.currentWeekName}${l.offseasonStep == null ? '' : ', ${l.offseasonStep}'}, '
+        '${l.schools.length} schools';
+  }
+
   /// Load Game: open a save slot.
   Future<void> loadSave(int id) async {
     appLog.info('Load Game: slot $id');
@@ -141,6 +164,7 @@ class AppState extends ChangeNotifier {
     }
     appLog.step('Loaded: ${l.userSchool.school}, season ${l.userSeason}, week ${l.userWeek}');
     league = l;
+    checkLeague('load');
     notifyListeners();
   }
 

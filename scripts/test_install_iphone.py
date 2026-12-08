@@ -15,6 +15,20 @@ from unittest.mock import patch
 import install_iphone as installer
 
 
+class DeviceCommandTest(unittest.TestCase):
+    def test_launch_bundle_id_follows_all_device_options(self):
+        def run(command):
+            self.assertEqual(command[:5], ['xcrun', 'devicectl', 'device', 'process', 'launch'])
+            self.assertEqual(command[5:10], ['--device', 'discovered-device', '--timeout', '30',
+                                           '--json-output'])
+            self.assertEqual(command[11:], ['example.app'])
+            Path(command[10]).write_text(json.dumps({'result': {'launched': True}}))
+
+        with patch.object(installer, 'run', side_effect=run):
+            self.assertEqual(installer.device_command('discovered-device', 'process', 'launch',
+                                                     'example.app'), {'launched': True})
+
+
 class InstallIphoneTest(unittest.TestCase):
     def setUp(self):
         directory = tempfile.TemporaryDirectory()

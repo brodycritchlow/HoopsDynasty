@@ -34,7 +34,11 @@ class RivalriesScreen extends StatelessWidget {
           centerTitle: true,
           title: Text('Rivalries', style: style.plain(color: style.textColor, size: 22)),
           actions: [
-            IconButton(tooltip: 'How heat works', icon: const Icon(Icons.help_outline), onPressed: () => _help(context)),
+            IconButton(
+              tooltip: 'How heat works',
+              icon: const Icon(Icons.help_outline),
+              onPressed: () => _help(context),
+            ),
           ],
           bottom: TabBar(
             labelStyle: style.bold(size: 15),
@@ -45,7 +49,12 @@ class RivalriesScreen extends StatelessWidget {
             ],
           ),
         ),
-        body: TabBarView(children: [_SchoolRivalries(school: league.userSchool), const _Nation()]),
+        body: TabBarView(
+          children: [
+            _SchoolRivalries(school: league.userSchool),
+            const _Nation(),
+          ],
+        ),
       ),
     );
   }
@@ -92,7 +101,12 @@ void _help(BuildContext context) {
           style: style.plain(color: style.textColor, size: 14),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.of(ctx).pop(), child: Text('OK', style: style.plain()))],
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text('OK', style: style.plain()),
+        ),
+      ],
     ),
   );
 }
@@ -141,8 +155,9 @@ class _SchoolRivalries extends StatelessWidget {
       return m.isEmpty ? 'Never played' : 'Series $w-${m.length - w}';
     }
 
-    String miles(School o) =>
-        o.homeState == s.homeState ? 'Same state' : '${NationalRivals.miles(league.data, s.homeState, o.homeState).round()} mi';
+    String miles(School o) => o.homeState == s.homeState
+        ? 'Same state'
+        : '${NationalRivals.miles(league.data, s.homeState, o.homeState).round()} mi';
 
     Widget rivalRow(String label, School? o, {double? heat}) => ListTile(
       tileColor: style.frontColor,
@@ -195,7 +210,9 @@ class _SchoolRivalries extends StatelessWidget {
                   leading: SchoolAvatar(o, size: 36),
                   title: Row(
                     children: [
-                      Flexible(child: Text(o.school, overflow: TextOverflow.ellipsis, style: style.bold(size: 16))),
+                      Flexible(
+                        child: Text(o.school, overflow: TextOverflow.ellipsis, style: style.bold(size: 16)),
+                      ),
                       const SizedBox(width: 8),
                       Text(level, style: style.plain(size: 12, color: color)),
                     ],
@@ -240,8 +257,7 @@ class _Nation extends StatelessWidget {
     final rivals = [
       for (final s in league.schools)
         if (s.nationalRival > s.id)
-          if (league.schoolById[s.nationalRival] case final o?)
-          (s, o, league.heat(s.id, o.id)),
+          if (league.schoolById[s.nationalRival] case final o?) (s, o, league.heat(s.id, o.id)),
     ]..sort((x, y) => y.$3.compareTo(x.$3));
     final changes = [
       for (final n in league.news.reversed)
@@ -259,11 +275,7 @@ class _Nation extends StatelessWidget {
             SchoolAvatar(a, size: 26),
             const SizedBox(width: 6),
             Flexible(
-              child: Text(
-                '${a.school} - ${b.school}',
-                overflow: TextOverflow.ellipsis,
-                style: style.bold(size: 15),
-              ),
+              child: Text('${a.school} - ${b.school}', overflow: TextOverflow.ellipsis, style: style.bold(size: 15)),
             ),
             const SizedBox(width: 6),
             SchoolAvatar(b, size: 26),
@@ -296,7 +308,10 @@ class _Nation extends StatelessWidget {
             ListTile(
               dense: true,
               tileColor: style.frontColor,
-              leading: Text('${league.seasonYear - league.userSeason + n.season}', style: style.plain(size: 13, color: style.greyText)),
+              leading: Text(
+                '${league.seasonYear - league.userSeason + n.season}',
+                style: style.plain(size: 13, color: style.greyText),
+              ),
               title: Text(n.story, style: style.plain(size: 14, color: style.textColor)),
             ),
         ],

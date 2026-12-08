@@ -7,6 +7,7 @@ import 'school_page.dart';
 import '../../league/archive.dart';
 import '../../create/schedule_create.dart' show Matchup;
 import '../../league/league.dart';
+import '../../league/offseason.dart' show Offseason;
 import '../../league/selection.dart';
 import '../../model/coach.dart';
 import '../../model/player.dart';
@@ -162,8 +163,17 @@ class RosterTab extends StatelessWidget {
     final league = context.app.league!;
     final s = school ?? league.userSchool;
     final roster = league.rosters[s.id]!;
+    // a position group bigger than three (after position changes) lists its extras with the bench warmers
     List<Player> depth(int lineup) =>
-        roster.where((p) => p.lineup == lineup).toList()..sort((a, b) => a.role.compareTo(b.role));
+        roster.where((p) => lineup == 3 ? p.lineup >= 3 : p.lineup == lineup).toList()
+          ..sort((a, b) => a.role != b.role ? a.role.compareTo(b.role) : a.lineup.compareTo(b.lineup));
+    final mine = s.id == league.userSchoolId;
+    final unsorted = mine && league.lineupNeedsSort(s);
+    void autoSort() {
+      league.resetLineup(s);
+      context.app.leagueChanged();
+    }
+
     Widget row(Player p) => ListTile(
       leading: PlayerAvatar(appearance: p.appearance, jersey: p.jersey, school: s, background: style.frontColor),
       title: RosterPlayerTitle(p),
@@ -172,6 +182,35 @@ class RosterTab extends StatelessWidget {
     );
     return ListView(
       children: [
+        if (unsorted)
+          style.section(
+            children: [
+              ListTile(
+                title: Text('Lineup out of order', style: style.bold(size: 16)),
+                subtitle: Text(
+                  'Players aren\'t in their positions\' slots. Auto-sort starts the best at each position.',
+                  style: style.plain(size: 13),
+                ),
+                trailing: FilledButton(
+                  onPressed: autoSort,
+                  style: FilledButton.styleFrom(backgroundColor: OriginalStyle.cdPrimary),
+                  child: Text('Auto-Sort', style: style.bold(size: 15, color: Colors.white)),
+                ),
+              ),
+            ],
+          ),
+        if (mine && !unsorted)
+          Align(
+            alignment: Alignment.centerRight,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(8, 4, 8, 0),
+              child: TextButton.icon(
+                onPressed: autoSort,
+                icon: const Icon(Icons.sort, size: 18),
+                label: Text('Auto-Sort Lineup', style: style.bold(size: 14)),
+              ),
+            ),
+          ),
         style.section(title: 'Starters', children: depth(1).map(row).toList()),
         style.section(title: 'Reserves', children: depth(2).map(row).toList()),
         style.section(title: 'Bench Warmers', children: depth(3).map(row).toList()),

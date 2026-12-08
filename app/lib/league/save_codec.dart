@@ -72,6 +72,8 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     'schoolHistory': [for (final h in l.schoolHistory) h.toJson()],
     'leagueHistory': [for (final h in l.leagueHistory) h.toJson()],
     if (l.realignments.isNotEmpty) 'realignments': [for (final r in l.realignments) r.toJson()],
+    if (l.conferenceInvitation != null) 'conferenceInvitation': l.conferenceInvitation!.toJson(),
+    if (l.realignmentWaveSeason > 0) 'realignmentWaveSeason': l.realignmentWaveSeason,
     if (l.rivalryHeatSeeded) 'rivalryHeatSeeded': true,
     if (l.rivalryNoticed.isNotEmpty) 'rivalryNoticed': {for (final e in l.rivalryNoticed.entries) '${e.key}': e.value},
     if (l.rivalryHeat.isNotEmpty)
@@ -94,6 +96,7 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     'userCoachIds': l.userCoachIds.toList(),
     if (l.userTransfersOut.isNotEmpty) 'userTransfersOut': l.userTransfersOut,
     if (l.offseasonStep != null) 'offseasonStep': l.offseasonStep,
+    if (l.transferSummaryPending) 'transferSummaryPending': true,
     if (l.nilAsks.isNotEmpty) 'nilAsks': [for (final a in l.nilAsks) a.toJson()],
     if (l.portalPlayers.isNotEmpty) 'portalPlayers': [for (final p in l.portalPlayers.values) p.toJson()],
     if (l.nilFund.isNotEmpty) 'nilFund': {for (final e in l.nilFund.entries) '${e.key}': e.value},
@@ -217,6 +220,9 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   for (final h in (j['leagueHistory'] as List?) ?? const []) {
     l.leagueHistory.add(LeagueSeason.fromJson(h as Map<String, dynamic>));
   }
+  final invitation = j['conferenceInvitation'] as Map<String, dynamic>?;
+  if (invitation != null) l.conferenceInvitation = ConferenceInvitation.fromJson(invitation);
+  l.realignmentWaveSeason = (j['realignmentWaveSeason'] as int?) ?? 0;
   for (final r in (j['realignments'] as List?) ?? const []) {
     l.realignments.add(Realignment.fromJson(r as Map<String, dynamic>));
   }
@@ -252,6 +258,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   l.userCoachIds.addAll(((j['userCoachIds'] as List?) ?? const []).cast<int>());
   l.userTransfersOut.addAll(((j['userTransfersOut'] as List?) ?? const []).cast<int>());
   l.offseasonStep = j['offseasonStep'] as String?;
+  l.transferSummaryPending = (j['transferSummaryPending'] as bool?) ?? false;
   for (final a in (j['nilAsks'] as List?) ?? const []) {
     l.nilAsks.add(NilAsk.fromJson(a as Map<String, dynamic>));
   }

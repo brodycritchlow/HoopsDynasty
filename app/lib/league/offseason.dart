@@ -669,6 +669,22 @@ extension Offseason on League {
     sealSeasonsThrough(userSeason - 1, firstFour: firstFour);
   }
 
+  /// Whether [resetLineup] would move anyone: a player out of his position's slot (after a position
+  /// change in Edit Player) or a position group out of overall order. The Roster tab then offers
+  /// Auto-Sort Lineup.
+  bool lineupNeedsSort(School s) {
+    final roster = rosters[s.id]!;
+    for (var pos = 1; pos <= 5; pos++) {
+      // by depth: 1, 2, 3... in the position's slot, best first (equal overalls either way)
+      final group = roster.where((p) => p.positionid == pos).toList()..sort((a, b) => a.lineup.compareTo(b.lineup));
+      for (var i = 0; i < group.length; i++) {
+        if (group[i].role != pos || group[i].lineup != i + 1) return true;
+        if (i > 0 && group[i].overall > group[i - 1].overall) return true;
+      }
+    }
+    return false;
+  }
+
   /// resetLineup: per position by overall, starter / backup minutes, then team ratings
   /// (minute-weighted, minutes / 200).
   void resetLineup(School s) {

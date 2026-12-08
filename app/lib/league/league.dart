@@ -180,6 +180,11 @@ class League {
   /// Conference moves, announced and made (league/realignment.dart).
   final List<Realignment> realignments = [];
 
+  /// Conferences inviting the user's school, waiting for the user's answer (null: none), and the season
+  /// of the last realignment wave (a declined invitation counts as one). Saved.
+  ConferenceInvitation? conferenceInvitation;
+  int realignmentWaveSeason = 0;
+
   /// Rivalry heat by school pair (league/rivalry_heat.dart).
   final Map<int, double> rivalryHeat = {};
 
@@ -231,6 +236,10 @@ class League {
   /// The user's players who entered the transfer portal this offseason (player ids), for the
   /// recruiting screen's Portal tab.
   final List<int> userTransfersOut = [];
+
+  /// Retention finished and the user hasn't seen who left yet (the summary dialog shows on the
+  /// recruiting screen, so an app killed in between still shows it). Saved.
+  bool transferSummaryPending = false;
 
   /// Counts the recruiting formulas would otherwise redo for every recruit (league/recruiting.dart),
   /// kept during one recruiting pass and updated as recruits commit. Not saved.

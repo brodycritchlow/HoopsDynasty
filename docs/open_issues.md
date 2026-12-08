@@ -95,6 +95,9 @@ simpler form · **[Missing]** not ported yet · **[Differs]** deliberately not l
   schools pay asks with up to 40% of their fund. Leavers join the recruiting class as transfers (TR),
   ranked in by composite and recruited like anyone (never by the school they left); a commit moves the
   player himself; on signing day an unsigned one goes home, or leaves the game if home is full.
+  The user is told about every leaver: a summary dialog when Recruiting opens (`transferSummaryPending`,
+  saved, so an app closed before it showed still shows it once) and a Notification for each one entering
+  the portal and again for where he lands (another school, back home, or out of the game).
 - **[Differs] Buy games (not in the original)**: a non-conference home game of a prestige 60+ program
   against a school 20+ prestige lower; the host pays $30K + $1.5K per prestige point of difference, settled in the next NIL
   fund. Programs of prestige 60+ seek one a third of their non-conference weeks; Custom Schedule lets
@@ -220,7 +223,14 @@ simpler form · **[Missing]** not ported yet · **[Differs]** deliberately not l
   template link (uploadedit.com) is replaced by a description. The bundled schools TXT and the
   hard-coded schoolsList differ in two rows in the original itself (Brooklyn Blackbirds / Sharks,
   Fort Wayne / Brookside).
-- **[Simplified] EditPlayer** jersey choices are 0-55; a taken number is refused.
+- **EditPlayer** is the original's dialog (name fields, suffix dropdown, Position dropdown, avatar,
+  Skin / Hair Color / Hair Style / Beard / Jersey Number sliders, Cancel / Save); the jersey slider runs
+  over 0-55 less teammates' numbers (Cache.getJerseyNumbers).
+- **[Differs] Auto-Sort Lineup.** In the original a position change kept the player's old lineup slot
+  until the offseason resetLineup. The Roster tab (user's school) now shows "Lineup out of order" with an
+  Auto-Sort button (resetLineup now) whenever a player is out of his position's slot or a position's
+  depth is out of overall order (`lineupNeedsSort`). Depth 4+ (a position group grown by position
+  changes) lists with the Bench Warmers.
 - **[Unclear] User retirement**: the new coach starts unemployed in the carousel with the
   unemployed chance formula; he may apply to his old school. What the original did between NewCoach
   and the carousel (routes.coachProgress(false)) wasn't fully traced.
@@ -291,7 +301,12 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   lame-duck season; the two schools trade conference arch rivals (each school's old arch rival becomes
   its national rival, so the regional rivalry is still played in rivalry week), and a swap that would put national
   rivals in one conference is skipped. Conference prestige and bounds stay with the conference.
-  The user's school can be moved up (the AD's decision, no prompt). A 30-season probe
+  When a wave picks the user's school it is not moved: a Conference Invitation page (after Updating
+  Records, before the Season Review) lists every conference that would take it (5+ prestige up, at its
+  level, not in this wave's other swaps), strongest first, each with its members, the school that would
+  swap out and the new arch rival. The user joins one (announced like any move) or stays; staying counts
+  as the wave for the 5-season cooldown, and an unanswered invitation lapses at the next season's end.
+  `scripts/realignment_report.py` prints a save's moves, next wave and the user's standing. A 30-season probe
   (`test_tools/realignment_probe_test.dart`) had waves in years 5, 13, 20 and 26, 8 schools moved.
   History stays attributed: `conferenceIn(school, season)` undoes later moves (conference page History).
 
@@ -333,3 +348,10 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   it needs to form (`formsAt`: 5.5, or 1.5x + 1 of either school's current rivalry). Nation tab: the
   25 hottest unpaired pairs, the latest formed rivalries (from news), every national rivalry by heat.
   A ? dialog lists what builds heat.
+- **[Differs] Logging for bug reports** (`util/app_log.dart`, `league/sanity.dart`). Besides errors,
+  memory steps and unclean-exit detection, the log has GAME lines for what happened to the user (retention
+  results, each transfer and where he went), the screens opened and closed (`AppLogNavigatorObserver`),
+  and consistency checks run after every league change (user week, coach/school, duplicate or misfiled
+  players, 13+ scholarships, transfer recruits without a portal player, notification indices) logged as
+  WARN once per new issue. Settings > Logs copies a bug report: version, device, the open game, counts,
+  then the last 400 entries; "Problems only" shows errors and warnings.

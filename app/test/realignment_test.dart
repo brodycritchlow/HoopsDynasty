@@ -7,7 +7,13 @@ import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/realignment.dart';
 import 'package:campus_dynasty/league/save_codec.dart';
 import 'package:campus_dynasty/model/school.dart';
+import 'package:campus_dynasty/main.dart';
+import 'package:campus_dynasty/ui/app_state.dart';
+import 'package:campus_dynasty/ui/screens/conference_invitation_screen.dart';
+import 'package:material_ui/material_ui.dart' show MaterialPageRoute, Navigator, NavigatorState, Size;
 import 'package:flutter_test/flutter_test.dart';
+
+import 'flow_test.dart' show settle;
 
 void main() {
   late GameData data;
@@ -109,6 +115,91 @@ void main() {
     expect(back.conferenceIn(riser.id, 6), up);
   });
 
+  /// Rolls waves (50% each) until the user's school, the riser, gets its invitation.
+  League invited() {
+    final (l, riser, _) = setUpLeague();
+    l.userSchoolId = riser.id;
+    for (var i = 0; i < 60 && l.conferenceInvitation == null; i++) {
+      l.offseasonRealignment();
+    }
+    expect(l.conferenceInvitation, isNotNull);
+    return l;
+  }
+
+  test('a wave reaching the user\'s school is an invitation to choose from, not a move', () {
+    final l = invited();
+    final me = l.userSchool;
+    final home = l.conferences.firstWhere((c) => c.name == me.conference);
+    final inv = l.conferenceInvitation!;
+    expect(l.pendingMove(me.id), isNull);
+    expect(inv.offers, isNotEmpty);
+    final prestiges = [for (final o in inv.offers) l.conferences.firstWhere((c) => c.name == o.conference).prestige];
+    expect(prestiges, [...prestiges]..sort((a, b) => b.compareTo(a))); // strongest first
+    for (final (i, o) in inv.offers.indexed) {
+      expect(prestiges[i], greaterThanOrEqualTo(home.prestige + 5));
+      expect(me.prestige, greaterThanOrEqualTo(prestiges[i]));
+      expect(l.schoolById[o.outgoing]!.conference, o.conference);
+    }
+    expect(l.news[l.notifications.last].story, contains('invited ${me.school}'));
+
+    // saved and loaded while waiting for the answer
+    final back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.conferenceInvitation!.offers.map((o) => o.conference), inv.offers.map((o) => o.conference));
+
+    // accepting announces the swap with the chosen conference
+    final offer = inv.offers.last;
+    final from = me.conference;
+    l.acceptInvitation(offer);
+    expect(l.conferenceInvitation, isNull);
+    expect(l.pendingMove(me.id)!.to, offer.conference);
+    expect(l.pendingMove(offer.outgoing)!.to, from);
+    expect(l.pendingMove(me.id)!.effective, l.userSeason + 2);
+  });
+
+  test('declining keeps the school home and counts as the wave', () {
+    final l = invited();
+    final me = l.userSchool;
+    final home = me.conference;
+    final season = l.userSeason;
+    l.declineInvitation();
+    expect(l.conferenceInvitation, isNull);
+    expect(l.pendingMove(me.id), isNull);
+    expect(l.news.last.story, contains('to stay in the $home'));
+    expect(l.lastRealignmentWave, season);
+    l.userSeason = season + 1;
+    for (var i = 0; i < 20; i++) {
+      l.offseasonRealignment();
+    }
+    expect(l.conferenceInvitation, isNull); // cooldown
+    expect(me.conference, home);
+    final back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.lastRealignmentWave, season);
+  });
+
+  test('a forced invitation ignores the wave timing, judged on the last finished season', () {
+    final (l, riser, faller) = setUpLeague();
+    l
+      ..userSchoolId = riser.id
+      ..userSeason = 6
+      ..userWeek = 1;
+    final inv = l.forceInvitation()!;
+    expect(inv.season, 5);
+    expect(inv.offers.first.outgoing, faller.id);
+    expect(l.userSeason, 6);
+    l.acceptInvitation(inv.offers.first);
+    expect(l.pendingMove(riser.id)!.effective, 7); // after this (lame-duck) season
+  });
+
+  test('an unanswered invitation lapses at the next season\'s end', () {
+    final l = invited();
+    final season = l.userSeason;
+    l.userSeason = season + 1;
+    l.offseasonRealignment();
+    expect(l.conferenceInvitation, isNull);
+    expect(l.pendingMove(l.userSchoolId), isNull);
+    expect(l.lastRealignmentWave, season);
+  });
+
   test('the user can be invited up but is never pushed out', () {
     final (l, riser, faller) = setUpLeague();
     l.userSchoolId = faller.id;
@@ -123,4 +214,42 @@ void main() {
     l.offseasonRealignment();
     expect(l.realignments, isEmpty);
   });
+
+  for (final join in [true, false]) {
+    testWidgets('the Conference Invitation page lists the offers; ${join ? 'join one' : 'stay'}', (tester) async {
+      tester.view.physicalSize = const Size(1170, 2532);
+      tester.view.devicePixelRatio = 3;
+      addTearDown(tester.view.reset);
+      final l = invited();
+      final me = l.userSchool;
+      final home = me.conference;
+      final offers = l.conferenceInvitation!.offers;
+      final state = AppState()
+        ..seenTutorials.addAll(['dashboard'])
+        ..startLeague(l);
+      await tester.pumpWidget(CampusDynastyApp(state: state));
+      await settle(tester);
+      tester
+          .state<NavigatorState>(find.byType(Navigator).first)
+          .push(MaterialPageRoute<void>(builder: (_) => const ConferenceInvitationScreen()));
+      await settle(tester);
+      expect(find.text('Conference Invitation'), findsOneWidget);
+      for (final o in offers) {
+        expect(find.text(o.conference), findsOneWidget);
+      }
+      if (join) {
+        await tester.tap(find.text(offers.last.conference));
+        await settle(tester);
+        expect(find.text('Join the ${offers.last.conference}?'), findsOneWidget);
+        expect(find.textContaining('swaps out'), findsWidgets);
+        await tester.tap(find.text('Accept'));
+      } else {
+        await tester.tap(find.text('Stay in the $home'));
+      }
+      await settle(tester);
+      expect(l.conferenceInvitation, isNull);
+      expect(find.text('Conference Invitation'), findsNothing);
+      expect(l.pendingMove(me.id)?.to, join ? offers.last.conference : null);
+    });
+  }
 }

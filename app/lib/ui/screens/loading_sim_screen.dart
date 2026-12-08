@@ -46,9 +46,19 @@ class _LoadingSimScreenState extends State<LoadingSimScreen> {
       if (mounted) setState(() => _failed = true);
       return;
     }
+    if (mounted) context.app.checkLeague(widget.title);
     final left = widget.minimumDisplay - DateTime.now().difference(started);
     if (left > Duration.zero) await Future<void>.delayed(left);
-    if (mounted) Navigator.of(context).pop(true);
+    if (!mounted) return;
+    // close this screen only: something may have opened on top meanwhile (e.g. a page the new
+    // dashboard opens on its own), and a plain pop would close that instead
+    final route = ModalRoute.of(context);
+    final nav = Navigator.of(context);
+    if (route == null || route.isCurrent) {
+      nav.pop(true);
+    } else {
+      nav.removeRoute(route, true);
+    }
   }
 
   @override

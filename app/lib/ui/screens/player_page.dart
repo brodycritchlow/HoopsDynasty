@@ -32,8 +32,7 @@ class PlayerScreen extends StatelessWidget {
               tooltip: 'Edit Player',
               icon: const Icon(Icons.edit),
               onPressed: () async {
-                await Navigator.of(context)
-                    .push(MaterialPageRoute<bool>(builder: (_) => EditPlayerScreen(player: player)));
+                await editPlayer(context, player);
                 if (context.mounted) (context as Element).markNeedsBuild();
               },
             ),

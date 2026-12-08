@@ -7,8 +7,9 @@ import '../app_state.dart';
 void openLogs(BuildContext context) =>
     Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LogsScreen()));
 
-/// Settings > Logs (not in the original): the app's log, newest at the bottom, errors in red. Copy puts it
-/// all on the clipboard to paste into a message; the same log is in the Files app (Campus Dynasty > logs).
+/// Settings > Logs (not in the original): the app's log, newest at the bottom, errors in red and warnings
+/// in orange. Copy puts a bug report on the clipboard (version, device, the open game, then the recent
+/// log) to paste into a message; the whole log is in the Files app (Campus Dynasty > logs).
 class LogsScreen extends StatefulWidget {
   const LogsScreen({super.key});
 
@@ -17,15 +18,18 @@ class LogsScreen extends StatefulWidget {
 }
 
 class _LogsScreenState extends State<LogsScreen> {
-  bool _errorsOnly = false;
+  bool _problemsOnly = false;
+
+  static bool _isProblem(String line) => line.contains(' ERROR ') || line.contains(' WARN ');
 
   @override
   Widget build(BuildContext context) {
     final style = context.style;
     final all = appLog.lines;
     final errorCount = all.where((l) => l.contains(' ERROR ')).length;
+    final warnCount = all.where((l) => l.contains(' WARN ')).length;
     // an error's stack trace follows it on the same entry, so filter whole entries
-    final lines = _errorsOnly ? all.where((l) => l.contains(' ERROR ')).toList() : all;
+    final lines = _problemsOnly ? all.where(_isProblem).toList() : all;
     return Scaffold(
       backgroundColor: style.backColor,
       appBar: AppBar(
@@ -35,13 +39,13 @@ class _LogsScreenState extends State<LogsScreen> {
         title: Text('Logs', style: style.plain(color: style.textColor, size: 22)),
         actions: [
           IconButton(
-            tooltip: 'Copy Logs',
+            tooltip: 'Copy Bug Report',
             icon: const Icon(Icons.copy),
             onPressed: () async {
-              await Clipboard.setData(ClipboardData(text: appLog.text));
+              await Clipboard.setData(ClipboardData(text: appLog.bugReport()));
               if (!context.mounted) return;
               ScaffoldMessenger.of(context)
-                  .showSnackBar(const SnackBar(content: Text('Logs copied: paste them into a message')));
+                  .showSnackBar(const SnackBar(content: Text('Bug report copied: paste it into a message')));
             },
           ),
           IconButton(
@@ -62,15 +66,16 @@ class _LogsScreenState extends State<LogsScreen> {
               children: [
                 Expanded(
                   child: Text(
-                    '${all.length} entries · $errorCount error${errorCount == 1 ? '' : 's'}\n'
+                    '${all.length} entries · $errorCount error${errorCount == 1 ? '' : 's'} · '
+                    '$warnCount warning${warnCount == 1 ? '' : 's'}\n'
                     'Also in Files: Campus Dynasty › logs',
                     style: style.plain(size: 13),
                   ),
                 ),
                 FilterChip(
-                  label: const Text('Errors only'),
-                  selected: _errorsOnly,
-                  onSelected: (v) => setState(() => _errorsOnly = v),
+                  label: const Text('Problems only'),
+                  selected: _problemsOnly,
+                  onSelected: (v) => setState(() => _problemsOnly = v),
                 ),
               ],
             ),
@@ -87,6 +92,7 @@ class _LogsScreenState extends State<LogsScreen> {
                     itemBuilder: (context, i) {
                       final line = lines[lines.length - 1 - i];
                       final error = line.contains(' ERROR ');
+                      final warning = line.contains(' WARN ');
                       return Padding(
                         padding: const EdgeInsets.only(bottom: 6),
                         child: SelectableText(
@@ -95,7 +101,7 @@ class _LogsScreenState extends State<LogsScreen> {
                             fontFamily: 'Menlo',
                             fontFamilyFallback: const ['Courier', 'monospace'],
                             fontSize: 11,
-                            color: error ? Colors.red : style.textColor,
+                            color: error ? Colors.red : (warning ? Colors.orange.shade800 : style.textColor),
                           ),
                         ),
                       );

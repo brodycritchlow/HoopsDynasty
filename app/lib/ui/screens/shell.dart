@@ -9,6 +9,7 @@ import '../app_state.dart';
 import '../style.dart';
 import '../../util/app_log.dart';
 import 'box_score_screen.dart';
+import 'conference_invitation_screen.dart';
 import 'conference_tournament_screen.dart';
 import 'dashboard_tabs.dart';
 import 'loading_sim_screen.dart';
@@ -39,6 +40,25 @@ class _ShellState extends State<Shell> {
   final _pages = PageController(initialPage: 2);
   int _index = 2;
   bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _openWaitingInvitation());
+  }
+
+  /// A conference invitation waiting for an answer (e.g. the app closed on it) opens on its own, once the
+  /// dashboard is on top (not while Load Game's loading screen is still closing over it).
+  Future<void> _openWaitingInvitation() async {
+    for (var tries = 0; tries < 100; tries++) {
+      if (!mounted || context.app.league?.conferenceInvitation == null) return;
+      if (ModalRoute.of(context)?.isCurrent ?? true) {
+        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const ConferenceInvitationScreen()));
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 300));
+    }
+  }
 
   void _go(int i) {
     setState(() => _index = i);

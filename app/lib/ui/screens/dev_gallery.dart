@@ -93,7 +93,13 @@ final _entries = <_Entry>[
   }),
   _Entry('Edit School', _Stage.inSeason, (l) => EditSchoolScreen(school: l!.userSchool)),
   _Entry('Edit Conference', _Stage.inSeason, (l) => EditConferenceScreen(conference: l!.userSchool.conference)),
-  _Entry('Edit Player', _Stage.inSeason, (l) => EditPlayerScreen(player: l!.rosters[l.userSchoolId]!.first)),
+  _Entry(
+    'Edit Player',
+    _Stage.inSeason,
+    (l) => Scaffold(
+      body: Center(child: EditPlayerDialog(player: l!.rosters[l.userSchoolId]!.first)),
+    ),
+  ),
   _Entry('Conference Tournament', _Stage.conferenceTournament, (_) => const ConferenceTournamentScreen()),
   _Entry('First Four (bracket)', _Stage.firstFour, (_) => const NationalTournamentScreen()),
   _Entry('First Four (dashboard)', _Stage.firstFour, (_) => const Shell()),

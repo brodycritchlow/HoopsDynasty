@@ -42,8 +42,11 @@ void main() {
     await tester.tap(find.widgetWithText(Tab, 'Nation'));
     await settle(tester);
     expect(find.text('Hottest Pairs'), findsOneWidget);
-    expect(find.text('${me.school} - ${other.school}').evaluate().length +
-        find.text('${other.school} - ${me.school}').evaluate().length, 1);
+    expect(
+      find.text('${me.school} - ${other.school}').evaluate().length +
+          find.text('${other.school} - ${me.school}').evaluate().length,
+      1,
+    );
     await tester.tap(find.byTooltip('How heat works'));
     await settle(tester);
     expect(find.text('Rivalry Heat'), findsOneWidget);

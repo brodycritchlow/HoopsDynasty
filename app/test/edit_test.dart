@@ -91,12 +91,14 @@ void main() {
     await tester.tap(find.byTooltip('Edit Player'));
     await settle(tester);
     await field(tester, 'First Name', 'Test');
-    await tester.tap(find.widgetWithText(DropdownButtonFormField<String>, 'C'));
+    expect(find.text('Jersey Number'), findsOneWidget);
+    await tester.tap(find.widgetWithText(DropdownButton<String>, 'C'));
     await settle(tester);
     await tester.tap(find.text('PG').last);
     await settle(tester);
-    await tester.tap(find.byTooltip('Save'));
+    await tester.tap(find.widgetWithText(FilledButton, 'Save'));
     await settle(tester);
+    expect(find.byType(AlertDialog), findsNothing);
     expect(p.firstname, 'Test');
     expect(p.name, startsWith('Test '));
     expect(p.position, 'PG');

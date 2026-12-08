@@ -14,12 +14,14 @@ Future<void> main() => runLogged(() async {
   await appLog.init();
   WidgetsBinding.instance.addObserver(AppLogObserver());
   appLog.step(
-    'App started (${kReleaseMode ? 'release' : 'debug'}, ${Platform.operatingSystem} '
+    'App started ($appVersion ${kReleaseMode ? 'release' : 'debug'}, ${Platform.operatingSystem} '
     '${Platform.operatingSystemVersion})',
   );
   // in release a broken widget shows this instead of a blank grey box
   if (kReleaseMode) ErrorWidget.builder = (details) => _BrokenWidget(details);
-  runApp(CampusDynastyApp(state: await AppState.load()));
+  final state = await AppState.load();
+  appLog.describeState = state.describeGame;
+  runApp(CampusDynastyApp(state: state));
 });
 
 /// What a widget that failed to build shows in release: a short notice pointing at Settings > Logs.
@@ -44,6 +46,9 @@ class _BrokenWidget extends StatelessWidget {
   );
 }
 
+/// One observer for the app's lifetime (the MaterialApp is rebuilt on every league change).
+final _navigatorLog = AppLogNavigatorObserver();
+
 class CampusDynastyApp extends StatelessWidget {
   const CampusDynastyApp({super.key, required this.state});
   final AppState state;
@@ -58,6 +63,7 @@ class CampusDynastyApp extends StatelessWidget {
           final league = state.league;
           return MaterialApp(
             navigatorKey: appNavigatorKey,
+            navigatorObservers: [_navigatorLog],
             title: 'Campus Dynasty',
             debugShowCheckedModeBanner: false,
             theme: state.style.theme(league?.userSchool),

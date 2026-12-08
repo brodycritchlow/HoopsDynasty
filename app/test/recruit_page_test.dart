@@ -30,7 +30,8 @@ void main() {
       ..offseasonRecords()
       ..offseasonCoaches()
       ..finishCarousel()
-      ..offseasonPlayers();
+      ..offseasonPlayers()
+      ..transferSummaryPending = false; // the widget tests below aren't about the summary dialog
   });
 
   test('ratingDisplay: the two grade scales', () {
@@ -185,5 +186,30 @@ void main() {
     } else {
       expect(find.text('Transferred Out'), findsNothing);
     }
+  });
+
+  testWidgets('Recruiting opens with the transfer summary once (also after a relaunch)', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    l.transferSummaryPending = true; // retention finished, the app closed before the dialog showed
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator).first);
+    nav.push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    expect(find.text(l.userTransfersOut.isEmpty ? 'Everyone Stayed' : 'Transfer Portal'), findsOneWidget);
+    await tester.tap(find.text('Continue'));
+    await settle(tester);
+    expect(l.transferSummaryPending, isFalse);
+    nav.pop();
+    await settle(tester);
+    nav.push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    expect(find.text('Transfer Portal'), findsNothing);
+    expect(find.text('Everyone Stayed'), findsNothing);
   });
 }

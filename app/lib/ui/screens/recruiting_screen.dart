@@ -14,6 +14,7 @@ import '../style.dart';
 import 'dashboard_tabs.dart' show openPlayer, openSchool;
 import 'loading_sim_screen.dart';
 import 'offseason_screens.dart' show offseasonWeekTitle;
+import 'transfer_screens.dart' show showTransferSummary;
 
 /// Recruiting (weeks 45-48): Prestige / Budget / Scholarships header, then Recruits, Targets, Commits,
 /// Schools and Roster. "Advance" plays a recruiting week (LoadingRecruitingAdvance "Recruiting
@@ -124,6 +125,15 @@ class RecruitingScreen extends StatefulWidget {
 
 class _RecruitingScreenState extends State<RecruitingScreen> {
   RecruitFilter _filter = RecruitFilter();
+
+  @override
+  void initState() {
+    super.initState();
+    // who left at retention, once (also after the app was closed before it showed)
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showTransferSummary(context);
+    });
+  }
 
   /// The lists' order (not in the original, which listed by rank only).
   _Sort _sort = _Sort.rank;

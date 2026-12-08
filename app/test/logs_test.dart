@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
 import 'package:campus_dynasty/util/app_log.dart';
@@ -27,8 +29,35 @@ void main() {
     await settle(tester);
     expect(find.text('Logs'), findsOneWidget);
     expect(find.textContaining('Bad state: shown'), findsOneWidget);
-    await tester.tap(find.text('Errors only'));
+    await tester.tap(find.text('Problems only'));
     await settle(tester);
     expect(find.textContaining('Bad state: shown'), findsOneWidget);
+  });
+
+  test('a bug report has the version, the game and the recent log; game events are logged', () {
+    appLog.describeState = () => 'UC Davis (slot 2), season 53';
+    appLog.game('PG Test Player entered the transfer portal.');
+    final report = appLog.bugReport();
+    expect(report, startsWith('Campus Dynasty $appVersion'));
+    expect(report, contains('Game: UC Davis (slot 2), season 53'));
+    expect(report, contains('GAME  PG Test Player entered the transfer portal.'));
+    appLog.describeState = null;
+  });
+
+  test('consistency issues are logged once while they last', () {
+    int warnings() => appLog.lines.where((l) => l.contains('Consistency check after')).length;
+    final before = warnings();
+    appLog.checkState(['x on two rosters'], where: 'Sim');
+    appLog.checkState(['x on two rosters'], where: 'Sim');
+    expect(warnings(), before + 1);
+    appLog.checkState([], where: 'Sim');
+    appLog.checkState(['x on two rosters'], where: 'Sim');
+    expect(warnings(), before + 2);
+    appLog.checkState([], where: 'Sim');
+  });
+
+  test('appVersion matches pubspec.yaml', () {
+    final line = File('pubspec.yaml').readAsLinesSync().firstWhere((l) => l.startsWith('version:'));
+    expect(line.split(':')[1].trim(), appVersion);
   });
 }

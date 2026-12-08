@@ -5,6 +5,7 @@ import '../create/recruit_create.dart';
 import '../model/player.dart';
 import '../model/recruit.dart';
 import '../model/school.dart';
+import '../util/app_log.dart';
 import '../util/helpers.dart';
 import 'history.dart';
 import 'league.dart';
@@ -187,6 +188,10 @@ extension Transfers on League {
     }
     nilAsks.sort((a, b) => b.risk.compareTo(a.risk));
     offseasonStep = 'retention';
+    appLog.game(
+      'Retention opened: ${nilAsks.length} of your players at risk '
+      '(${nilAsks.where((a) => a.ask >= minAsk).length} asking for NIL), ${portalPlayers.length} in the portal',
+    );
   }
 
   /// Where a player who left the user's school stands: in the portal, committed (to whom), back home,
@@ -236,11 +241,16 @@ extension Transfers on League {
       if (rng.nextInt(100) < risk) {
         enterPortal(p);
         userTransfersOut.add(p.id);
-        news.add(_story('${p.position} ${p.name} entered the transfer portal.', p.id));
+        _notifyUser('${p.position} ${p.name} entered the transfer portal.', p.id);
       }
     }
+    appLog.game(
+      'Retention closed: ${nilAsks.where((a) => a.paid == true).length} paid; '
+      '${userTransfersOut.isEmpty ? 'nobody left' : 'left: ${[for (final id in userTransfersOut) ?portalPlayers[id]?.name].join(', ')}'}',
+    );
     nilAsks.clear();
     offseasonStep = null;
+    transferSummaryPending = true;
   }
 
   /// Each player's latest history row (one pass over the history, which grows every season).
@@ -344,6 +354,14 @@ extension Transfers on League {
       ..schoolid = to.id
       ..onScholarship = 1;
     rosters[to.id]!.add(p);
+    if (r.transferFrom == userSchoolId) {
+      _notifyUser(
+        to.id == userSchoolId
+            ? '${p.position} ${p.name} is coming back from the transfer portal.'
+            : '${p.position} ${p.name} transferred to ${to.school}.',
+        p.id,
+      );
+    }
     return p;
   }
 
@@ -360,19 +378,26 @@ extension Transfers on League {
         // his scholarship went to someone else: he leaves college basketball
         formerPlayers[p.id] = p;
         if (home.id == userSchoolId) {
-          news.add(_story('${p.position} ${p.name} found no new school and left the program.', p.id));
+          _notifyUser('${p.position} ${p.name} found no new school and left the program.', p.id);
         }
         continue;
       }
       rosters[home.id]!.add(p);
       if (home.id == userSchoolId) {
-        news.add(_story('${p.position} ${p.name} found no new school and returns from the transfer portal.', p.id));
+        _notifyUser('${p.position} ${p.name} found no new school and returns from the transfer portal.', p.id);
       }
     }
   }
 
   NewsStory _story(String text, int player) =>
       NewsStory(season: userSeason, week: userWeek, story: text, link: player, linktype: 'Player');
+
+  /// News about one of the user's (former) players, in the Notifications dropdown too, and the log.
+  void _notifyUser(String text, int player) {
+    news.add(_story(text, player));
+    notifications.add(news.length - 1);
+    appLog.game(text);
+  }
 
   /// Recruiting starts: retention closes, the transfers are ranked into the class, then the targets and
   /// budgets are built.

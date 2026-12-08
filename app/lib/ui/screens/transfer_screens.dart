@@ -46,6 +46,61 @@ Widget _fab(BuildContext context, String label, VoidCallback onPressed) {
 
 String _line(Player p) => '${p.position} · ${p.grade} · ${p.overall} OVR · ${p.pot} POT';
 
+/// Who left for the transfer portal at retention (not in the original). Shown once, when the recruiting
+/// screen opens after retention, even if the app was closed in between (the flag is saved).
+Future<void> showTransferSummary(BuildContext context) async {
+  final app = context.app;
+  final league = app.league!;
+  if (!league.transferSummaryPending) return;
+  final style = context.style;
+  final leavers = [for (final id in league.userTransfersOut) ?league.playerById(id)];
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      backgroundColor: style.frontColor,
+      title: Text(leavers.isEmpty ? 'Everyone Stayed' : 'Transfer Portal', style: style.bold(size: 20)),
+      content: leavers.isEmpty
+          ? Text(
+              'Nobody from your team entered the transfer portal.',
+              style: style.plain(color: style.textColor, size: 16),
+            )
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '${leavers.length} player${leavers.length == 1 ? '' : 's'} entered the transfer portal:',
+                  style: style.plain(color: style.textColor, size: 15),
+                ),
+                const SizedBox(height: 8),
+                for (final p in leavers)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Text(
+                      '• ${p.position} ${p.name} · ${p.grade} · ${p.overall} OVR',
+                      style: style.bold(size: 15),
+                    ),
+                  ),
+                const SizedBox(height: 8),
+                Text(
+                  'Follow them (or recruit them back) under Transferred Out on the Commits tab.',
+                  style: style.plain(size: 13),
+                ),
+              ],
+            ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(ctx).pop(),
+          child: Text('Continue', style: style.bold()),
+        ),
+      ],
+    ),
+  );
+  // cleared once seen, so a dialog cut off by the app closing shows again
+  league.transferSummaryPending = false;
+  app.leagueChanged();
+}
+
 /// Retention (after the draft, not in the original): the user's players asking for NIL money. Pay keeps
 /// him (the raise comes out of the NIL fund now); unpaid, he may enter the transfer portal.
 class RetentionScreen extends StatefulWidget {
@@ -74,52 +129,7 @@ class _RetentionScreenState extends State<RetentionScreen> {
     );
     if (!mounted) return;
     app.leagueChanged(save: false);
-    // who left, before recruiting opens
-    final style = context.style;
-    final leavers = [for (final id in league.userTransfersOut) ?league.playerById(id)];
-    await showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        backgroundColor: style.frontColor,
-        title: Text(leavers.isEmpty ? 'Everyone Stayed' : 'Transfer Portal', style: style.bold(size: 20)),
-        content: leavers.isEmpty
-            ? Text(
-                'Nobody from your team entered the transfer portal.',
-                style: style.plain(color: style.textColor, size: 16),
-              )
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    '${leavers.length} player${leavers.length == 1 ? '' : 's'} entered the transfer portal:',
-                    style: style.plain(color: style.textColor, size: 15),
-                  ),
-                  const SizedBox(height: 8),
-                  for (final p in leavers)
-                    Padding(
-                      padding: const EdgeInsets.only(bottom: 4),
-                      child: Text(
-                        '• ${p.position} ${p.name} · ${p.grade} · ${p.overall} OVR',
-                        style: style.bold(size: 15),
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-                  Text(
-                    'Follow them (or recruit them back) under Transferred Out on the Commits tab.',
-                    style: style.plain(size: 13),
-                  ),
-                ],
-              ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(),
-            child: Text('Continue', style: style.bold()),
-          ),
-        ],
-      ),
-    );
-    if (!mounted) return;
+    // the recruiting screen opens with who left (league.transferSummaryPending)
     nav.pushReplacement(MaterialPageRoute(builder: (_) => const RecruitingScreen()));
   }
 
