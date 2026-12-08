@@ -6,6 +6,7 @@ import 'recruit_page.dart';
 import '../../league/league.dart';
 import '../../league/nil.dart';
 import '../../league/recruiting.dart';
+import '../../league/transfers.dart';
 import '../../model/recruit.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -460,7 +461,7 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                     children: [
                       listOrEmpty(uncommitted, 'No Matching Recruits'),
                       listOrEmpty(targets, 'No Targeted Recruits'),
-                      commits.isEmpty && lost.isEmpty
+                      commits.isEmpty && lost.isEmpty && league.userTransfersOut.isEmpty
                           ? listOrEmpty(commits, 'No Commitments')
                           : ListView(
                               padding: const EdgeInsets.only(bottom: 96),
@@ -473,6 +474,43 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                                 ),
                                 if (lost.isNotEmpty)
                                   style.section(title: 'Lost', children: [for (final r in lost) recruitRow(r)]),
+                                // the user's players who entered the transfer portal, and where they stand
+                                if (league.userTransfersOut.isNotEmpty)
+                                  style.section(
+                                    title: 'Transferred Out',
+                                    children: league.userTransfersOut.isEmpty
+                                        ? [
+                                            ListTile(
+                                              title: Text('Nobody transferred out', style: style.plain(size: 16)),
+                                            ),
+                                          ]
+                                        : [
+                                            for (final id in league.userTransfersOut)
+                                              if (league.playerById(id) ?? league.formerPlayers[id] case final p?)
+                                                ListTile(
+                                                  leading: PlayerAvatar(
+                                                    appearance: p.appearance,
+                                                    jersey: p.jersey,
+                                                    school: league.schoolById[p.schoolid] ?? me,
+                                                  ),
+                                                  title: Text(p.name, style: style.bold(size: 17)),
+                                                  subtitle: Text(
+                                                    '${p.position} · ${p.grade} · ${p.overall} OVR',
+                                                    style: style.plain(size: 13),
+                                                  ),
+                                                  trailing: Text(
+                                                    league.transferOutStatus(id),
+                                                    style: style.bold(size: 14, color: style.textColor),
+                                                  ),
+                                                  onTap: () {
+                                                    final r = league.recruits
+                                                        .where((r) => r.transferPlayer == id)
+                                                        .firstOrNull;
+                                                    r != null ? _openRecruit(r) : openPlayer(context, p);
+                                                  },
+                                                ),
+                                          ],
+                                  ),
                               ],
                             ),
                       if (review)

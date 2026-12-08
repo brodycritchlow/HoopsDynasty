@@ -7,7 +7,7 @@ import '../style.dart';
 import 'loading_sim_screen.dart';
 
 /// LoadGame: one card per save, showing the school letter avatar, school name, mascot and overall
-/// record (progw-progl). Tap to load; long-press for "Delete `School Mascot` Save?". With no saves
+/// coach career record. Tap to load; long-press for "Delete `School Mascot` Save?". With no saves
 /// it shows "No Saved Games".
 class LoadGameScreen extends StatefulWidget {
   const LoadGameScreen({super.key});
@@ -139,7 +139,7 @@ class _LoadGameScreenState extends State<LoadGameScreen> {
                       style: style.plain(color: Colors.grey, size: 14).copyWith(letterSpacing: 1.5),
                     ),
                     isThreeLine: true,
-                    trailing: Text('${m.progw}-${m.progl}', style: style.bold(color: style.textColor, size: 18)),
+                    trailing: Text('${m.coachw}-${m.coachl}', style: style.bold(color: style.textColor, size: 18)),
                     onTap: () => _open(m),
                     onLongPress: () => _confirmDelete(m),
                   ),

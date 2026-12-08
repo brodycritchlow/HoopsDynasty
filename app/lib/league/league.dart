@@ -213,6 +213,10 @@ class League {
   /// coach adds one. The User Record counts all of them.
   final Set<int> userCoachIds = {};
 
+  /// The user's players who entered the transfer portal this offseason (player ids), for the
+  /// recruiting screen's Portal tab.
+  final List<int> userTransfersOut = [];
+
   /// Counts the recruiting formulas would otherwise redo for every recruit (league/recruiting.dart),
   /// kept during one recruiting pass and updated as recruits commit. Not saved.
   RecruitingCache? recruitingCache;

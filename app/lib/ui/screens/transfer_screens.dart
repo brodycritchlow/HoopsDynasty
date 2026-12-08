@@ -74,6 +74,52 @@ class _RetentionScreenState extends State<RetentionScreen> {
     );
     if (!mounted) return;
     app.leagueChanged(save: false);
+    // who left, before recruiting opens
+    final style = context.style;
+    final leavers = [for (final id in league.userTransfersOut) ?league.playerById(id)];
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: style.frontColor,
+        title: Text(leavers.isEmpty ? 'Everyone Stayed' : 'Transfer Portal', style: style.bold(size: 20)),
+        content: leavers.isEmpty
+            ? Text(
+                'Nobody from your team entered the transfer portal.',
+                style: style.plain(color: style.textColor, size: 16),
+              )
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    '${leavers.length} player${leavers.length == 1 ? '' : 's'} entered the transfer portal:',
+                    style: style.plain(color: style.textColor, size: 15),
+                  ),
+                  const SizedBox(height: 8),
+                  for (final p in leavers)
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        '• ${p.position} ${p.name} · ${p.grade} · ${p.overall} OVR',
+                        style: style.bold(size: 15),
+                      ),
+                    ),
+                  const SizedBox(height: 8),
+                  Text(
+                    'Follow them (or recruit them back) under Transferred Out on the Commits tab.',
+                    style: style.plain(size: 13),
+                  ),
+                ],
+              ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: Text('Continue', style: style.bold()),
+          ),
+        ],
+      ),
+    );
+    if (!mounted) return;
     nav.pushReplacement(MaterialPageRoute(builder: (_) => const RecruitingScreen()));
   }
 

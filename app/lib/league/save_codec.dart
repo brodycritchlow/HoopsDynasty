@@ -79,6 +79,7 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     if (l.notifications.isNotEmpty) 'notifications': l.notifications,
     if (l.userRecruited.isNotEmpty) 'userRecruited': l.userRecruited.toList(),
     'userCoachIds': l.userCoachIds.toList(),
+    if (l.userTransfersOut.isNotEmpty) 'userTransfersOut': l.userTransfersOut,
     if (l.offseasonStep != null) 'offseasonStep': l.offseasonStep,
     if (l.nilAsks.isNotEmpty) 'nilAsks': [for (final a in l.nilAsks) a.toJson()],
     if (l.portalPlayers.isNotEmpty) 'portalPlayers': [for (final p in l.portalPlayers.values) p.toJson()],
@@ -221,6 +222,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   l.notifications.addAll(((j['notifications'] as List?) ?? const []).cast<int>());
   l.userRecruited.addAll(((j['userRecruited'] as List?) ?? const []).cast<int>());
   l.userCoachIds.addAll(((j['userCoachIds'] as List?) ?? const []).cast<int>());
+  l.userTransfersOut.addAll(((j['userTransfersOut'] as List?) ?? const []).cast<int>());
   l.offseasonStep = j['offseasonStep'] as String?;
   for (final a in (j['nilAsks'] as List?) ?? const []) {
     l.nilAsks.add(NilAsk.fromJson(a as Map<String, dynamic>));

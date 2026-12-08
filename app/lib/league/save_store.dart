@@ -24,6 +24,8 @@ class SaveMeta {
     required this.ssnl,
     required this.progw,
     required this.progl,
+    required this.coachw,
+    required this.coachl,
     required this.userschoolname,
     required this.userschoolmascot,
     required this.color,
@@ -44,6 +46,8 @@ class SaveMeta {
       ssnl: s.ssnl,
       progw: s.progw,
       progl: s.progl,
+      coachw: l.userCoach.wins,
+      coachl: l.userCoach.losses,
       userschoolname: s.school,
       userschoolmascot: s.mascot,
       color: s.primaryColor,
@@ -63,6 +67,9 @@ class SaveMeta {
     ssnl: j['ssnl'] as int,
     progw: j['progw'] as int,
     progl: j['progl'] as int,
+    // saves written before coach records were stored fall back to the program record
+    coachw: (j['coachw'] ?? j['progw']) as int,
+    coachl: (j['coachl'] ?? j['progl']) as int,
     userschoolname: j['userschoolname'] as String,
     userschoolmascot: j['userschoolmascot'] as String,
     color: j['color'] as String,
@@ -72,6 +79,9 @@ class SaveMeta {
   final int id;
   final DateTime dateCreated, dateModified;
   final int season, week, usercoach, userschool, ssnw, ssnl, progw, progl;
+
+  /// The user coach's career record (what the Load Game list shows).
+  final int coachw, coachl;
   final String userschoolname, userschoolmascot, color, font;
 
   int get seasonYear => season + 2018;
@@ -88,6 +98,8 @@ class SaveMeta {
     'ssnl': ssnl,
     'progw': progw,
     'progl': progl,
+    'coachw': coachw,
+    'coachl': coachl,
     'userschoolname': userschoolname,
     'userschoolmascot': userschoolmascot,
     'color': color,

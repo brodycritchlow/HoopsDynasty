@@ -136,6 +136,7 @@ extension Transfers on League {
   void startRetention() {
     grantNilFunds();
     nilAsks.clear();
+    userTransfersOut.clear();
     final values = playerValues();
     final lastSeasons = _lastSeasons();
     final byId = {
@@ -188,6 +189,21 @@ extension Transfers on League {
     offseasonStep = 'retention';
   }
 
+  /// Where a player who left the user's school stands: in the portal, committed (to whom), back home,
+  /// or gone from the game.
+  String transferOutStatus(int playerId) {
+    for (final r in recruits) {
+      if (r.transferPlayer != playerId) continue;
+      if (!r.isCommitted) return 'In the portal';
+      if (r.committed == userSchoolId) return 'Coming back';
+      return 'Committed to ${schoolById[r.committed]!.school}';
+    }
+    if (rosters[userSchoolId]!.any((p) => p.id == playerId)) return 'Returned';
+    final p = playerById(playerId);
+    if (p != null && p.schoolid != userSchoolId) return 'At ${schoolById[p.schoolid]?.school ?? 'another school'}';
+    return 'Left the program';
+  }
+
   /// The user pays (or stops paying) a player's ask; refused when the fund can't cover it.
   bool setUserRetention(NilAsk a, bool pay) {
     final fund = nilFund[userSchoolId] ?? 0;
@@ -219,6 +235,7 @@ extension Transfers on League {
       }
       if (rng.nextInt(100) < risk) {
         enterPortal(p);
+        userTransfersOut.add(p.id);
         news.add(_story('${p.position} ${p.name} entered the transfer portal.', p.id));
       }
     }

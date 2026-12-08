@@ -28,6 +28,10 @@ void main() {
       for (var i = 0; i < 3; i++) {
         saved.simWeek();
       }
+      // a coach with a career beyond this program: the list shows the coach's record
+      saved.userCoach
+        ..wins += 500
+        ..losses += 318;
       await store.save(saved);
     });
     final school = saved.userSchool;
@@ -36,7 +40,9 @@ void main() {
     await tester.pumpWidget(CampusDynastyApp(state: state));
     await tester.tap(find.text('Load Game'));
     await waitFor(tester, find.text(school.school));
-    expect(find.text('${school.progw}-${school.progl}'), findsOneWidget);
+    final coach = saved.userCoach;
+    expect(find.text('${coach.wins}-${coach.losses}'), findsOneWidget);
+    expect(find.text('${school.progw}-${school.progl}'), findsNothing);
     expect(find.textContaining(school.mascot), findsOneWidget);
 
     await tester.tap(find.text(school.school));

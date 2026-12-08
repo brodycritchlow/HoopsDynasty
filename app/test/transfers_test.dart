@@ -142,4 +142,23 @@ void main() {
     expect(tr.length, l.recruits.where((r) => r.isTransfer).length);
     expect(tr.every((r) => back.portalPlayers.containsKey(r.transferPlayer)), isTrue);
   });
+
+  test("the user's transfers out are listed with where they stand", () {
+    final l = toRetention();
+    for (final a in [...l.nilAsks]) {
+      a.paid = false; // nobody paid: likelier to lose someone
+    }
+    l.startRecruiting();
+    for (final id in l.userTransfersOut) {
+      expect(l.transferOutStatus(id), 'In the portal');
+      expect(l.recruits.any((r) => r.transferPlayer == id && r.transferFrom == l.userSchoolId), isTrue);
+    }
+    while (l.inRecruiting) {
+      l.advanceRecruitingWeek();
+    }
+    l.coachRecruitingUpdate();
+    for (final id in l.userTransfersOut) {
+      expect(l.transferOutStatus(id), isNot('In the portal'));
+    }
+  });
 }

@@ -148,6 +148,50 @@ extension Carousel on League {
     return g >= 6 && r.wins * 4 <= g && schoolById[c.schoolid]!.ssnw < 25;
   }
 
+  /// The user's job security (not in the original, which only said so at the carousel): the carousel's
+  /// own rules applied to the season so far. [level] 0 secure, 1 stable, 2 warm seat (heading to the hot
+  /// seat), 3 hot seat, 4 gone (fired if the season ended today); [reasons] says why.
+  ({int level, String label, List<String> reasons}) jobSecurity() {
+    final c = userCoach;
+    if (c.schoolid < 0) return (level: 1, label: 'Between Jobs', reasons: const []);
+    final s = schoolById[c.schoolid]!;
+    final reasons = <String>[];
+    if (c.hotseat) reasons.add('On the hot seat since last season');
+    if (coachImprovement(c) && c.schoolExperience > 0) reasons.add('Wins up every year: the AD is patient');
+    if (coachStagnation(c)) reasons.add('Three+ years without enough wins');
+    if (coachTournamentMiss(c)) reasons.add('No National Tournament in five years');
+    final r = rivalryRecord(c);
+    if (r.wins + r.losses > 0) {
+      final rival = schoolById[s.conferenceRival]?.school ?? 'rivals';
+      reasons.add(
+        'Rivalry record ${r.wins}-${r.losses} (vs $rival and the national rival)'
+        '${coachLosingRivalry(c) ? ': the boosters are restless' : ''}',
+      );
+    }
+    final rating = coachFireRating(c);
+    final games = s.ssnw + s.ssnl;
+    if (games > 0) {
+      reasons.add(
+        rating > 200
+            ? 'Beating expectations this season'
+            : rating > -100
+            ? 'Meeting expectations this season'
+            : 'Falling short of expectations this season',
+      );
+    }
+    final early = games < 8 && userWeek <= regularSeasonFinaleWeek;
+    if (!early && coachFired(c)) {
+      return (level: 4, label: "You're Gone", reasons: ['Fired if the season ended today', ...reasons]);
+    }
+    if (c.hotseat) {
+      final cooling = !early && coachCoolSeated(c);
+      return (level: 3, label: cooling ? 'Hot Seat (cooling)' : 'Hot Seat', reasons: reasons);
+    }
+    if (!early && coachHotSeated(c)) return (level: 2, label: 'Warm Seat', reasons: reasons);
+    if (rating > 200 || coachImprovement(c)) return (level: 0, label: 'Secure', reasons: reasons);
+    return (level: 1, label: 'Stable', reasons: reasons);
+  }
+
   /// coachFireRating: results against expectations; -100 a season on the hot seat; plus the rivalry
   /// pressure (not in the original).
   int coachFireRating(Coach c) {

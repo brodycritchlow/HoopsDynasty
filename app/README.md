@@ -11,6 +11,20 @@ flutter test                 # core + UI flow tests
 flutter run                  # device / simulator
 ```
 
+To build a signed iPhone release, back up any existing Documents/saves, install
+over the existing app, and launch it (macOS with Flutter and Xcode required):
+
+```sh
+python3 ../scripts/install_iphone.py
+python3 ../scripts/install_iphone.py --skip-build  # reuse the existing release build
+```
+
+Connect and unlock your iPhone, and close Campus Dynasty before running the
+helper. Keep the phone unlocked through launch. If several devices are connected,
+pass `--device DEVICE_ID` using the ID from `flutter devices --machine`. Backups
+are retained under `app/build/iphone-backups/`; a failed backup stops installation.
+The helper works from any directory and retains the project's signing settings.
+
 Screenshots of every main screen in both styles:
 `flutter test test_tools/screenshot_test.dart --dart-define=OUT=/tmp/shots`
 

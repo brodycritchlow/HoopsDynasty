@@ -179,13 +179,34 @@ void main() {
       };
       final expected = l.games.where(
         (g) =>
-            seasons.contains(g.season) && g.involves(s.id) && rivals.contains(g.home.id == s.id ? g.away.id : g.home.id),
+            seasons.contains(g.season) &&
+            g.involves(s.id) &&
+            rivals.contains(g.home.id == s.id ? g.away.id : g.home.id),
       );
       expect(r.wins + r.losses, expected.length, reason: s.school);
       expect(l.rivalryPressure(c), bind((r.wins - r.losses) * 25, -250, 250));
-      final losing = c.schoolExperience >= 3 && r.wins + r.losses >= 6 && r.wins * 4 <= r.wins + r.losses && s.ssnw < 25;
+      final losing =
+          c.schoolExperience >= 3 && r.wins + r.losses >= 6 && r.wins * 4 <= r.wins + r.losses && s.ssnw < 25;
       expect(l.coachLosingRivalry(c), losing, reason: s.school);
       if (losing && !l.coachImprovement(c)) expect(l.coachHotSeated(c), isTrue, reason: s.school);
     }
+  });
+
+  test('job security: the carousel rules read as a status for the user', () {
+    final l = atCarousel(seasons: 2);
+    final c = l.userCoach;
+    final job = l.jobSecurity();
+    expect(job.level, inInclusiveRange(0, 4));
+    expect(job.reasons, isNotEmpty);
+    // on the hot seat it says so; fired-if-today wins over everything
+    c.hotseat = true;
+    final hot = l.jobSecurity();
+    expect(hot.level, l.coachFired(c) ? 4 : 3);
+    expect(
+      hot.reasons.first,
+      l.coachFired(c) ? 'Fired if the season ended today' : 'On the hot seat since last season',
+    );
+    c.hotseat = false;
+    if (!l.coachHotSeated(c) && !l.coachFired(c)) expect(l.jobSecurity().level, lessThan(2));
   });
 }

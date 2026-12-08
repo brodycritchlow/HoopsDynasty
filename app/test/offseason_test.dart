@@ -284,6 +284,9 @@ void main() {
     await waitFor(tester, find.text('Player Retention'));
     expect(l.inRetention, isTrue);
     await tester.tap(find.text('Continue'));
+    // who entered the portal, before recruiting opens
+    await waitFor(tester, find.byType(AlertDialog));
+    await tester.tap(find.widgetWithText(TextButton, 'Continue'));
     // recruiting: three weeks, then the review
     await waitFor(tester, find.text('Recruiting'));
     for (var i = 0; i < 3; i++) {

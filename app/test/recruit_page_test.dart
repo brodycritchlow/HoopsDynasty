@@ -6,6 +6,7 @@ import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/nil.dart';
 import 'package:campus_dynasty/league/offseason.dart';
 import 'package:campus_dynasty/league/recruiting.dart';
+import 'package:campus_dynasty/league/transfers.dart';
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
 import 'package:campus_dynasty/ui/screens/recruit_filter.dart';
@@ -159,5 +160,30 @@ void main() {
     expect(find.textContaining('POT '), findsWidgets);
     await sortBy('Rank');
     expect(find.textContaining(RegExp(r'^\d+ \(\d+\)$')), findsWidgets);
+  });
+
+  testWidgets('Recruiting: the Commits tab lists the players who transferred out', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    expect(find.widgetWithText(Tab, 'Portal'), findsNothing);
+    await tester.tap(find.widgetWithText(Tab, 'Commits'));
+    await settle(tester);
+    if (l.userTransfersOut.isNotEmpty) {
+      await tester.scrollUntilVisible(find.text('Transferred Out'), 300, scrollable: find.byType(Scrollable).last);
+      expect(find.text('Transferred Out'), findsOneWidget);
+      expect(find.text(l.transferOutStatus(l.userTransfersOut.first)), findsWidgets);
+    } else {
+      expect(find.text('Transferred Out'), findsNothing);
+    }
   });
 }
