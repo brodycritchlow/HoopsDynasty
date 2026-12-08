@@ -221,6 +221,9 @@ class League {
   /// Coach Progress: upgrade points the user still has to spend this offseason.
   int userUpgradePoints = 0;
 
+  /// Program investments bought this offseason with upgrade points (league/investments.dart). Saved.
+  final Map<String, int> userInvestments = {};
+
   /// Points spent per rating this offseason, so Coach Progress can take them back (not in the original,
   /// whose upgrades were final). Cleared when new points are earned and when the season starts.
   final Map<String, int> userUpgradeSpent = {};

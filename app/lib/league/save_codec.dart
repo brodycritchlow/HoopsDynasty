@@ -89,6 +89,7 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     if (l.draftHistory.isNotEmpty) 'draftHistory': [for (final d in l.draftHistory) d.toJson()],
     'userUpgradePoints': l.userUpgradePoints,
     if (l.userUpgradeSpent.isNotEmpty) 'userUpgradeSpent': l.userUpgradeSpent,
+    if (l.userInvestments.isNotEmpty) 'userInvestments': l.userInvestments,
     'recruits': [for (final r in l.recruits) r.toJson()],
     if (l.walkOns.isNotEmpty) 'walkOns': l.walkOns.toList(),
     'targets': [
@@ -254,6 +255,7 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   }
   l.userUpgradePoints = (j['userUpgradePoints'] as int?) ?? 0;
   l.userUpgradeSpent.addAll(((j['userUpgradeSpent'] as Map?) ?? const {}).cast<String, int>());
+  l.userInvestments.addAll(((j['userInvestments'] as Map?) ?? const {}).cast<String, int>());
   l.walkOns.addAll(((j['walkOns'] as List?) ?? const []).cast<int>());
   for (final r in (j['recruits'] as List?) ?? const []) {
     l.recruits.add(Recruit.fromJson(r as Map<String, dynamic>));

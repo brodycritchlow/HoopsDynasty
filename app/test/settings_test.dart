@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
 import 'package:campus_dynasty/league/league.dart';
+import 'package:campus_dynasty/league/midseason.dart';
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -76,6 +77,43 @@ void main() {
     await waitFor(tester, find.text('Conference First Round - 2019'));
     expect(l.userWeek, 31);
     expect(find.text('Play Game'), findsOneWidget); // back on the dashboard
+  });
+
+  testWidgets('Sim to the mid-season tournament stops before week 5; Sim Mid-Season Tournament finishes it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    // a league where the user's school plays in an event (~80% do)
+    var seed = 3;
+    var l = League.create(data, userSchoolId: 4, seed: seed);
+    while (l.eventOf(4) == null) {
+      l = League.create(data, userSchoolId: 4, seed: ++seed);
+    }
+    final event = l.eventOf(4)!;
+    final state = AppState()
+      ..seenTutorials.add('dashboard')
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    await tester.tap(find.byTooltip('More Simulation'));
+    await settle(tester);
+    expect(find.text('Sim to Conference Play'), findsOneWidget);
+    expect(find.text('Sim Mid-Season Tournament'), findsNothing);
+    await tester.tap(find.text('Sim to ${event.name}'));
+    await waitFor(tester, find.text('Week 5 - 2019'));
+    expect(l.userWeek, MidseasonEvents.firstWeek);
+    expect(find.text('Play Game'), findsOneWidget);
+
+    await simMenu(tester, 'Sim Mid-Season Tournament');
+    await waitFor(tester, find.text('Week 8 - 2019'));
+    expect(l.userWeek, MidseasonEvents.firstWeek + MidseasonEvents.rounds);
+    expect(l.eventPlacing(event), isNotNull);
+    await tester.tap(find.byTooltip('More Simulation'));
+    await settle(tester);
+    expect(find.text('Sim to ${event.name}'), findsNothing);
+    expect(find.text('Sim Mid-Season Tournament'), findsNothing);
   });
 
   testWidgets('Sim Season plays through the national title; cancel stops it early', (tester) async {

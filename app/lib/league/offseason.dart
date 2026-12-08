@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 
 import 'legacy.dart';
+import 'investments.dart';
 import '../create/league_create.dart';
 import '../create/player_create.dart';
 import '../create/rivals.dart';
@@ -164,6 +165,8 @@ extension Offseason on League {
         ..careerExperience += 1
         ..schoolExperience += 1;
     }
+    // the user's ratings slip with age too (not in the original)
+    userAgeDecline();
     userWeek = coachProgressWeek;
   }
 
@@ -383,7 +386,7 @@ extension Offseason on League {
     }
     final upgrade = options.autoUpgrade || p.schoolid != userSchoolId;
     if (upgrade) {
-      var points = progressFactors(p, coachBySchool[p.schoolid]!);
+      var points = progressFactors(p, coachBySchool[p.schoolid]!) + (p.schoolid == userSchoolId ? campBonus : 0);
       final dist = data.upgradeDistribution[p.positionid]!;
       var guard = 0;
       while (points > 0 && guard++ < 1000) {
@@ -498,7 +501,7 @@ extension Offseason on League {
         (a, b) => a.positionid != b.positionid ? a.positionid.compareTo(b.positionid) : b.overall.compareTo(a.overall),
       );
     for (final p in list) {
-      trainingPoints.putIfAbsent(p.id, () => progressFactors(p, userCoach));
+      trainingPoints.putIfAbsent(p.id, () => progressFactors(p, userCoach) + campBonus);
       trainingSpent.putIfAbsent(p.id, () => {for (final a in trainingAttributes) a: 0});
     }
     return list;
@@ -670,6 +673,7 @@ extension Offseason on League {
     draft.clear();
     userUpgradePoints = 0;
     userUpgradeSpent.clear();
+    userInvestments.clear();
     // createRecruitingClass: next year's class
     recruits.clear();
     walkOns.clear();

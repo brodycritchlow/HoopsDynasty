@@ -14,8 +14,15 @@ import 'dashboard_tabs.dart' show tournamentSeed;
 /// week's result for the user's school is listed as it is played, with the running record and any
 /// tournament champions; when it is done it returns to the dashboard, as the original did.
 class SimSeasonScreen extends StatefulWidget {
-  const SimSeasonScreen({super.key, required this.wholeSeason});
+  const SimSeasonScreen({super.key, required this.wholeSeason, this.untilWeek, this.label});
   final bool wholeSeason;
+
+  /// Stop before this week's games (not in the original): the mid-season tournament, the end of it,
+  /// conference play. Overrides [wholeSeason].
+  final int? untilWeek;
+
+  /// What the log calls this simulation (default: Season / Regular Season).
+  final String? label;
 
   /// Pause after each week so its result can be read.
   static const weekPause = Duration(milliseconds: 180);
@@ -33,7 +40,10 @@ class _SimSeasonScreenState extends State<SimSeasonScreen> {
   final List<NewsStory> _champions = [];
   final _scroll = ScrollController();
 
-  bool _more(League l) => widget.wholeSeason ? l.canSimWeek : l.userWeek <= regularSeasonFinaleWeek;
+  bool _more(League l) => switch (widget.untilWeek) {
+    final until? => l.canSimWeek && l.userWeek < until,
+    null => widget.wholeSeason ? l.canSimWeek : l.userWeek <= regularSeasonFinaleWeek,
+  };
 
   @override
   void initState() {
@@ -51,7 +61,9 @@ class _SimSeasonScreenState extends State<SimSeasonScreen> {
     final app = context.app;
     final league = app.league!;
     await Future<void>.delayed(const Duration(milliseconds: 50));
-    appLog.step('Sim ${widget.wholeSeason ? 'Season' : 'Regular Season'} from ${weekName(league.userWeek)}');
+    appLog.step(
+      'Sim ${widget.label ?? (widget.wholeSeason ? 'Season' : 'Regular Season')} from ${weekName(league.userWeek)}',
+    );
     while (mounted && !_stop && _more(league)) {
       final week = league.userWeek;
       final newsBefore = league.news.length;

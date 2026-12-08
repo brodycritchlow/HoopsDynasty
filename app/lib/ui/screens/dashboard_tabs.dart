@@ -35,6 +35,11 @@ TextStyle rankingStyle(Color? color) =>
 int? tournamentSeed(League league, School s, int week) {
   if (week > conferenceChampionshipWeek) return s.seed;
   if (week > regularSeasonFinaleWeek) return s.conferenceRanking;
+  // a mid-season tournament game (weeks 5-7): the seed in its event's field
+  if (league.isEventWeek(week)) {
+    final e = league.eventOf(s.id);
+    if (e != null) return e.field.indexOf(s.id) + 1;
+  }
   return null;
 }
 
@@ -427,7 +432,10 @@ class DashboardTab extends StatelessWidget {
       last = ListTile(
         leading: resultBadge(g.wonBy(me.id)),
         title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, g.week)),
-        subtitle: Text(league.playedWeekName(g), style: style.plain(size: 15)),
+        subtitle: Text(
+          (g.season == league.userSeason ? league.eventGameLabel(me.id, g.week) : null) ?? league.playedWeekName(g),
+          style: style.plain(size: 15),
+        ),
         trailing: Text(scoreLine(g, me.id), style: style.plain(size: 16)),
         onTap: () => openGame(context, g),
       );
@@ -443,7 +451,9 @@ class DashboardTab extends StatelessWidget {
         leading: SchoolAvatar(opp),
         title: ScheduleSchoolTitle(opponent: opp, home: home, seed: tournamentSeed(league, opp, league.userWeek)),
         subtitle: Text(
-          league.firstFourPending && league.firstFourOf(me.id) == m ? 'First Four' : weekName(league.userWeek),
+          league.firstFourPending && league.firstFourOf(me.id) == m
+              ? 'First Four'
+              : league.eventGameLabel(me.id, league.userWeek) ?? weekName(league.userWeek),
           style: style.plain(size: 15),
         ),
         trailing: Text(opp.record, style: style.plain(size: 16)),

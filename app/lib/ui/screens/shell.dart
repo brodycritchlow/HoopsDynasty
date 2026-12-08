@@ -5,6 +5,7 @@ import 'statistics_screen.dart';
 import 'history_screen.dart';
 import 'awards_screen.dart';
 import '../../league/league.dart';
+import '../../league/midseason.dart';
 import '../app_state.dart';
 import '../style.dart';
 import '../../util/app_log.dart';
@@ -221,9 +222,42 @@ class _ShellState extends State<Shell> {
         final fg = original
             ? Colors.white
             : (theme.floatingActionButtonTheme.foregroundColor ?? theme.colorScheme.onPrimaryContainer);
-        void season(bool whole) =>
-            Navigator.of(context)
-                .push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => SimSeasonScreen(wholeSeason: whole)));
+        // the menu's stops (not in the original): the user's mid-season tournament (to it / through it),
+        // conference play, the rest of the regular season, the whole season
+        final event = league.eventOf(league.userSchoolId);
+        final eventEnd = MidseasonEvents.firstWeek + MidseasonEvents.rounds;
+        // the user's first conference game, while it's still ahead
+        int? conferencePlay;
+        for (var w = 1; w <= regularSeasonFinaleWeek; w++) {
+          final m = league.scheduledGame(league.userSchoolId, w);
+          if (m != null && m.home.conference == m.away.conference) {
+            if (w > league.userWeek) conferencePlay = w;
+            break;
+          }
+        }
+        final stops = <(String, Widget Function())>[
+          if (event != null && league.userWeek < MidseasonEvents.firstWeek)
+            (
+              'Sim to ${event.name}',
+              () =>
+                  SimSeasonScreen(wholeSeason: false, untilWeek: MidseasonEvents.firstWeek, label: 'to ${event.name}'),
+            ),
+          if (event != null && league.isEventWeek(league.userWeek))
+            (
+              'Sim Mid-Season Tournament',
+              () => SimSeasonScreen(wholeSeason: false, untilWeek: eventEnd, label: 'Mid-Season Tournament'),
+            ),
+          if (conferencePlay != null)
+            (
+              'Sim to Conference Play',
+              () => SimSeasonScreen(wholeSeason: false, untilWeek: conferencePlay, label: 'to Conference Play'),
+            ),
+          if (league.userWeek <= regularSeasonFinaleWeek)
+            ('Sim Regular Season', () => const SimSeasonScreen(wholeSeason: false)),
+          ('Sim Season', () => const SimSeasonScreen(wholeSeason: true)),
+        ];
+        void season(int i) =>
+            Navigator.of(context).push(MaterialPageRoute(fullscreenDialog: true, builder: (_) => stops[i].$2()));
         return Material(
           color: bg,
           elevation: 6,
@@ -257,15 +291,13 @@ class _ShellState extends State<Shell> {
                   ),
                 ),
                 Container(width: 1, height: 28, color: fg.withValues(alpha: 0.4)),
-                PopupMenuButton<bool>(
+                PopupMenuButton<int>(
                   tooltip: 'More Simulation',
                   enabled: !_busy,
                   icon: Icon(Icons.arrow_drop_down, color: fg),
                   onSelected: season,
                   itemBuilder: (_) => [
-                    if (league.userWeek <= regularSeasonFinaleWeek)
-                      const PopupMenuItem(value: false, child: Text('Sim Regular Season')),
-                    const PopupMenuItem(value: true, child: Text('Sim Season')),
+                    for (final (i, (label, _)) in stops.indexed) PopupMenuItem(value: i, child: Text(label)),
                   ],
                 ),
               ],

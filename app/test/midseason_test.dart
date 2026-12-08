@@ -155,4 +155,28 @@ void main() {
     expect(find.text('Championship'), findsOneWidget); // not set until round 2 is played
     expect(find.text('--'), findsNWidgets(8));
   });
+
+  testWidgets('the dashboard shows the event seed and game of the next mid-season tournament game', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    var seed = 4;
+    var l = League.create(data, userSchoolId: 7, seed: seed);
+    while (l.eventOf(7) == null) {
+      l = League.create(data, userSchoolId: 7, seed: ++seed);
+    }
+    while (l.userWeek < MidseasonEvents.firstWeek) {
+      l.simWeek();
+    }
+    final e = l.eventOf(7)!;
+    final m = l.scheduledGame(7, MidseasonEvents.firstWeek)!;
+    final opp = m.home.id == 7 ? m.away : m.home;
+    final state = AppState()
+      ..seenTutorials.add('dashboard')
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    expect(find.text('(${e.field.indexOf(opp.id) + 1}) ${opp.school}'), findsOneWidget);
+    expect(find.text('${e.name} · Quarterfinal'), findsOneWidget);
+  });
 }

@@ -5,6 +5,7 @@ import '../model/recruit.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'investments.dart';
 import 'midseason.dart';
 import 'offseason.dart';
 import 'recruiting.dart';
@@ -127,9 +128,10 @@ extension Nil on League {
       if (s.id == userSchoolId) {
         userNilReport
           ..clear()
-          ..addAll({'base': i.base, 'gate': i.gate, 'buyGames': i.buyGames, 'carry': i.carry});
+          ..addAll({'base': i.base, 'gate': i.gate, 'buyGames': i.buyGames, 'carry': i.carry})
+          ..addAll({if (boosterNil > 0) 'boosters': boosterNil});
       }
-      nilFund[s.id] = math.max(0, i.base + i.gate + i.buyGames + i.carry);
+      nilFund[s.id] = math.max(0, i.base + i.gate + i.buyGames + i.carry + (s.id == userSchoolId ? boosterNil : 0));
     }
   }
 

@@ -384,3 +384,21 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   0-5★ almost at random: 261 0★ and 46 5★ of ~1,400). Saved per recruit; older saves are rated on load.
 - The Roster tab's Auto-Sort Lineup sits in the Starters header (always available), the warning banner
   only when the lineup is out of order.
+
+## Upgrade points and sim options (2026-12-08)
+
+- **[Differs] Program investments** (`app/lib/league/investments.dart`, Upgrade Coach screen > Program):
+  upgrade points also buy Facilities (4 pts: +1 prestige now, up to the conference's upper bound, max 2),
+  Booster Drive (1 pt: +$100K in the NIL fund granted at retention, max 10; shown in the NIL breakdown),
+  Development Camp (2 pts: +1 training point per returning player, max 3) and Recruiting Staff (2 pts:
+  +5% recruiting budget and cap, max 4). Refundable until Continue; cleared when the season starts. The
+  original only had the four coach ratings, so a maxed coach's points went unused. The "unused points"
+  warning now shows only when something is still affordable.
+- **[Differs] The user's ratings decline with age**: past 70 each rating drops 1 a year at 71-73, 2 at
+  74-76, 3 at 77-79... (never below 40), applied as the coach ages (Updating Records) and noted on the
+  Upgrade Coach screen. Computer coaches already lose (age - 70) a year in coachUpdate.
+- **Sim Game ▾ stops**: Sim to <the user's mid-season tournament> (before week 5), Sim Mid-Season
+  Tournament (weeks 5-7), Sim to Conference Play (before the first conference game), then Sim Regular
+  Season / Sim Season. Each appears only when it applies.
+- The user's own job change no longer posts "A rivalry is brewing with <the new school>" (the coach-move
+  heat between the two schools still counts).

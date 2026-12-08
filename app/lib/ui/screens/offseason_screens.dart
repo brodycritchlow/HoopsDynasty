@@ -5,6 +5,7 @@ import 'new_coach_screen.dart';
 import 'custom_schedule_screen.dart';
 import '../../league/league.dart';
 import '../../model/player.dart';
+import '../../league/investments.dart';
 import '../../league/offseason.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -170,7 +171,12 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
     final app = context.app;
     final league = app.league!;
     final nav = Navigator.of(context);
-    if (league.userUpgradePoints > 0) {
+    // warn only when the points left can still buy something (a rating under 99 or an investment)
+    final c = league.userCoach;
+    final spendable =
+        league.userUpgradePoints > 0 &&
+        ([c.off, c.def, c.dev, c.rec].any((v) => v < 99) || ProgramInvestments.all.any((i) => league.canInvest(i.key)));
+    if (spendable) {
       final style = context.style;
       final go = await showDialog<bool>(
         context: context,
@@ -304,13 +310,59 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
       ),
     );
 
+    // a program investment (league/investments.dart): level of max, what it does and costs
+    Widget invest(Investment i) {
+      final level = league.investmentLevel(i.key);
+      final can = league.canInvest(i.key);
+      return card(
+        Padding(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          child: Row(
+            children: [
+              SizedBox(
+                width: 56,
+                child: IconButton(
+                  tooltip: 'Remove ${i.label}',
+                  icon: Icon(Icons.remove, size: 30, color: level > 0 ? style.textColor : style.greyText),
+                  onPressed: level > 0 ? () => setState(() => league.divest(i.key)) : null,
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  children: [
+                    Text('$level / ${i.max}', style: style.plain(color: style.textColor, size: 17)),
+                    const SizedBox(height: 4),
+                    Text(i.label, style: style.plain(color: style.greyText, size: 16)),
+                    Text(
+                      '${i.effect} · ${i.cost} pt${i.cost == 1 ? '' : 's'}',
+                      style: style.plain(color: style.greyText, size: 13),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 56,
+                child: IconButton(
+                  tooltip: 'Invest in ${i.label}',
+                  icon: Icon(Icons.add, size: 30, color: can ? style.textColor : style.greyText),
+                  onPressed: can ? () => setState(() => league.invest(i.key)) : null,
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
     return TutorialOverlay(
       show: !app.tutorialSeen('coachProgress'),
       title: 'Upgrade your coach',
       body:
           'Here you can increase your offense, defense, player development, and recruiting skills. Press "Points '
           'Available" to see a breakdown of how you earned your upgrade points. Focusing on these areas will lead to '
-          'more upgrades in future seasons.',
+          'more upgrades in future seasons. Points can also go into the program: facilities (prestige), a booster '
+          'drive (NIL money), a development camp (training) and recruiting staff (budget). After 70 your ratings '
+          'slowly drop with age.',
       onOk: () => app.markTutorialSeen('coachProgress'),
       child: PopScope(
         canPop: false,
@@ -331,10 +383,23 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
                 ),
                 onTap: _breakdown,
               ),
+              if (ProgramInvestments.ageDecline(coach.age) case final d when d > 0)
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 4, 20, 2),
+                  child: Text(
+                    'Age ${coach.age}: each rating dropped $d this year.',
+                    style: style.plain(color: style.greyText, size: 14),
+                  ),
+                ),
               upgrade('Offense', 'off', coach.off),
               upgrade('Defense', 'def', coach.def),
               upgrade('Training', 'dev', coach.dev),
               upgrade('Recruiting', 'rec', coach.rec),
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+                child: Text('Program', style: style.bold(size: 17)),
+              ),
+              for (final i in ProgramInvestments.all) invest(i),
             ],
           ),
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,

@@ -320,4 +320,36 @@ void main() {
     final (tw, _) = tournamentRecord([row]);
     expect(tw, won ? row.round : 0, reason: 'a First Four win counts as a tournament win');
   });
+
+  testWidgets('a school in the First Four plays it live: Play Game opens the Gamecast of that game', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final l = League.create(data, userSchoolId: 7, seed: 21);
+    while (!l.firstFourPending) {
+      l.simWeek();
+    }
+    // make a First Four school the user's (its coach becomes the user's coach)
+    final m = l.firstFour.first;
+    final me = m.away;
+    for (final c in l.coaches) {
+      c.userCoach = 0;
+    }
+    l.coachBySchool[me.id]!.userCoach = 1;
+    l.userSchoolId = me.id;
+    final state = AppState()
+      ..seenTutorials.add('dashboard')
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    expect(find.text('Play Game'), findsOneWidget);
+    expect(find.text('Sim First Four'), findsNothing);
+    await tester.tap(find.text('Play Game'));
+    await waitFor(tester, find.text('Gamecast'));
+    final g = l.firstFourGame(m)!;
+    expect(g.involves(me.id), isTrue);
+    expect(find.byTooltip('Pause'), findsOneWidget); // played back live
+    expect(l.firstFourPending, isFalse); // the First Four is done; the First Round is next
+    expect(l.userWeek, conferenceChampionshipWeek + 1);
+  });
 }

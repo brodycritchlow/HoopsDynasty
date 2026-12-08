@@ -7,6 +7,7 @@ import '../model/recruit.dart';
 import '../model/school.dart';
 import '../util/helpers.dart';
 import 'league.dart';
+import 'investments.dart';
 import 'nil.dart';
 import 'transfers.dart';
 import 'rankings.dart';
@@ -447,7 +448,12 @@ extension Recruiting on League {
     // LoadingPlayerProgress: the user's budget gets a boost the lower the prestige, capped at 225 (halved
     // with NIL, which favours the big programs: underdogBoost)
     final boost = underdogBoost * math.pow((95 - userSchool.prestige) / 80.0, 3).toDouble();
-    userBudget = bind((schoolRecruitingBudget(userSchool) * (1.0 + boost)).round(), 0, 225);
+    // Recruiting Staff (league/investments.dart) raises the budget and its cap
+    userBudget = bind(
+      (schoolRecruitingBudget(userSchool) * (1.0 + boost) * staffBoost).round(),
+      0,
+      (225 * staffBoost).round(),
+    );
   }
 
   /// schoolRecruitingBonus: a school's bonus for a recruit it adds later (the user's Recruit button).

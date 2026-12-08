@@ -223,6 +223,7 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
             row('Home gates', r['gate'] ?? 0),
             row('Buy games', r['buyGames'] ?? 0),
             row('Carried over', r['carry'] ?? 0),
+            if ((r['boosters'] ?? 0) > 0) row('Booster drive', r['boosters']!),
             const Divider(),
             row('Fund', league.nilFund[league.userSchoolId] ?? 0, bold: true),
             row('Offered', league.userNilOutstanding()),

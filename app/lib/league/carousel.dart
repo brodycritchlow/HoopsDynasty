@@ -513,8 +513,9 @@ extension Carousel on League {
   }
 
   void _move(Coach c, School target) {
-    // leaving one school for another starts bad blood between them
-    if (c.schoolid >= 0) addHeat(c.schoolid, target.id, RivalryHeat.coachMove);
+    // leaving one school for another starts bad blood between them (no notice for the user's own move: it
+    // would read "a rivalry is brewing with" the school the user just joined)
+    if (c.schoolid >= 0) addHeat(c.schoolid, target.id, RivalryHeat.coachMove, quiet: c.userCoach == 1);
     // a coach leaving another school frees it
     c
       ..schoolid = target.id
