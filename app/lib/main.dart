@@ -64,7 +64,7 @@ class CampusDynastyApp extends StatelessWidget {
           return MaterialApp(
             navigatorKey: appNavigatorKey,
             navigatorObservers: [_navigatorLog],
-            title: 'Campus Dynasty',
+            title: 'Hoops Dynasty',
             debugShowCheckedModeBanner: false,
             theme: state.style.theme(league?.userSchool),
             home: league == null ? const HomeScreen() : const Shell(),

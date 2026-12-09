@@ -192,7 +192,6 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
   Widget build(BuildContext context) {
     final app = context.app;
     final style = context.style;
-    final original = style.mode == UiMode.original;
     final net = [for (var i = 0; i < _picks.length; i++) _guarantee(i) ?? 0].fold<int>(0, (a, b) => a + b);
     final weeks = [
       for (var i = 0; i < _picks.length; i++)
@@ -347,11 +346,11 @@ class _CustomScheduleScreenState extends State<CustomScheduleScreen> {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             heroTag: null,
-            backgroundColor: original ? OriginalStyle.cdSecondary : null,
-            foregroundColor: original ? Colors.white : null,
+            backgroundColor: OriginalStyle.cdSecondary,
+            foregroundColor: Colors.white,
             onPressed: _continue,
             icon: const Icon(Icons.arrow_forward),
-            label: Text('Continue', style: style.bold(size: 18, color: original ? Colors.white : null)),
+            label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
           ),
         ),
       ),

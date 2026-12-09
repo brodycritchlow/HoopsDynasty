@@ -102,7 +102,6 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
   Widget build(BuildContext context) {
     final style = context.style;
     _teamColors(style);
-    final original = style.mode == UiMode.original;
     return DefaultTabController(
       length: 3,
       initialIndex: widget.initialTab,
@@ -152,13 +151,13 @@ class _BoxScoreScreenState extends State<BoxScoreScreen> {
             ? FloatingActionButton.extended(
                 heroTag: null,
                 tooltip: _finished ? 'Continue' : 'Sim to End',
-                backgroundColor: original ? OriginalStyle.cdSecondary : null,
-                foregroundColor: original ? Colors.white : null,
+                backgroundColor: OriginalStyle.cdSecondary,
+                foregroundColor: Colors.white,
                 onPressed: _finished ? () => Navigator.of(context).pop() : _simToEnd,
                 icon: Icon(_finished ? Icons.arrow_forward : Icons.fast_forward),
                 label: Text(
                   _finished ? 'Continue' : 'Sim Game',
-                  style: style.bold(size: 17, color: original ? Colors.white : null).copyWith(letterSpacing: 1.1),
+                  style: style.bold(size: 17, color: Colors.white).copyWith(letterSpacing: 1.1),
                 ),
               )
             : null,

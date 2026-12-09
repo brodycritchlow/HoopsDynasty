@@ -68,9 +68,7 @@ class _ChooseSchoolScreenState extends State<ChooseSchoolScreen> {
     showModalBottomSheet<void>(
       context: context,
       backgroundColor: style.frontColor,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(style.mode == UiMode.original ? 8 : 20)),
-      ),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(8))),
       builder: (ctx) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
@@ -150,7 +148,7 @@ class _ChooseSchoolScreenState extends State<ChooseSchoolScreen> {
     final appBar = AppBar(
       backgroundColor: style.backColor,
       foregroundColor: style.greyText,
-      elevation: style.mode == UiMode.original ? 4 : 0,
+      elevation: 4,
       centerTitle: true,
       title: Text('Choose School', style: style.plain(color: style.textColor, size: 22)),
       actions: [

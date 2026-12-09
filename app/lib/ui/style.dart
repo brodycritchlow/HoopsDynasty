@@ -3,8 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import '../model/school.dart';
 
 /// Which interface to draw: the original 0.8.33 look, or the refreshed one.
-enum UiMode { original, modern }
-
 Color hexToColor(String hex) {
   final h = hex.replaceAll('#', '').trim();
   final v = int.tryParse(h.length == 6 ? 'FF$h' : h, radix: 16) ?? 0xFF9E9E9E;
@@ -26,12 +24,11 @@ Color schoolColorSensitive(School s, {required bool dark}) {
   return p;
 }
 
-/// Shared visual vocabulary. Screens only talk to this, so both looks stay in sync.
+/// Shared visual vocabulary (the original look; the Modern style was removed 2026-12-08).
 abstract class AppStyle {
   const AppStyle(this.dark);
   final bool dark;
 
-  UiMode get mode;
   bool get usesDrawer;
 
   ThemeData theme(School? school);
@@ -75,8 +72,6 @@ abstract class AppStyle {
 class OriginalStyle extends AppStyle {
   const OriginalStyle({bool dark = false}) : super(dark);
 
-  @override
-  UiMode get mode => UiMode.original;
   @override
   bool get usesDrawer => true;
 
@@ -161,113 +156,6 @@ class OriginalStyle extends AppStyle {
       title: Text(title, style: bold(color: contrastOn(bg), size: 20)),
       bottom: bottom,
       actions: actions,
-    );
-  }
-}
-
-class ModernStyle extends AppStyle {
-  const ModernStyle({bool dark = false}) : super(dark);
-
-  @override
-  UiMode get mode => UiMode.modern;
-  @override
-  bool get usesDrawer => false;
-
-  @override
-  Color get backColor => dark ? const Color(0xFF141416) : const Color(0xFFF6F5F1);
-  @override
-  Color get frontColor => dark ? const Color(0xFF222226) : Colors.white;
-  @override
-  Color get textColor => dark ? const Color(0xFFECECEC) : const Color(0xFF16161A);
-  @override
-  Color get greyText => dark ? const Color(0xFF9A9AA2) : const Color(0xFF6E6E76);
-
-  @override
-  ThemeData theme(School? school) {
-    final seed = school == null ? OriginalStyle.cdPrimary : schoolPrimary(school);
-    final scheme = ColorScheme.fromSeed(
-      seedColor: seed,
-      brightness: dark ? Brightness.dark : Brightness.light,
-    ).copyWith(surface: frontColor);
-    return ThemeData(
-      useMaterial3: true,
-      colorScheme: scheme,
-      fontFamily: 'Ciutadella',
-      scaffoldBackgroundColor: backColor,
-      cardTheme: CardThemeData(
-        color: frontColor,
-        elevation: 0,
-        margin: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: dark ? Colors.white10 : Colors.black.withValues(alpha: 0.06)),
-        ),
-      ),
-      navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: frontColor,
-        indicatorColor: scheme.primaryContainer,
-        labelTextStyle: WidgetStatePropertyAll(TextStyle(fontFamily: 'Ciutadella', fontSize: 12, color: textColor)),
-      ),
-      appBarTheme: AppBarTheme(
-        backgroundColor: backColor,
-        foregroundColor: textColor,
-        elevation: 0,
-        scrolledUnderElevation: 0,
-      ),
-    );
-  }
-
-  @override
-  Widget section({String? title, required List<Widget> children, EdgeInsetsGeometry? padding, Widget? trailing}) {
-    return Card(
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: padding ?? const EdgeInsets.only(bottom: 6),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            if (title != null)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 4),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Text(
-                        title.toUpperCase(),
-                        style: plain(size: 12).copyWith(letterSpacing: 1.1, fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                    ?trailing,
-                  ],
-                ),
-              ),
-            ...children,
-          ],
-        ),
-      ),
-    );
-  }
-
-  @override
-  PreferredSizeWidget appBar(
-    BuildContext context, {
-    required String title,
-    School? school,
-    PreferredSizeWidget? bottom,
-    List<Widget>? actions,
-    Widget? leading,
-  }) {
-    final accent = school == null ? OriginalStyle.cdPrimary : schoolColorSensitive(school, dark: dark);
-    return AppBar(
-      leading: leading,
-      title: Text(title, style: bold(size: 22)),
-      actions: actions,
-      bottom:
-          bottom ??
-          PreferredSize(
-            preferredSize: const Size.fromHeight(3),
-            child: Container(height: 3, color: accent),
-          ),
     );
   }
 }

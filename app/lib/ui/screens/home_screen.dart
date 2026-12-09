@@ -1,16 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'logs_screen.dart';
+import 'bug_report_screen.dart';
 
 import '../app_state.dart';
 import '../style.dart';
-import 'about_screen.dart';
 import 'dev_gallery.dart';
 import 'load_game_screen.dart';
 import 'new_coach_screen.dart';
 
-/// SplashPage: logo, New Game, Load Game and About Campus Dynasty on the blue background; on the first
-/// launch the "Welcome to Campus Dynasty!" note.
+/// SplashPage: logo, New Game and Load Game on the blue background (no About link: removed); on the first
+/// launch the "Welcome to Hoops Dynasty!" note.
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
 
@@ -32,7 +31,7 @@ class _HomeScreenState extends State<HomeScreen> {
         context: context,
         builder: (ctx) => AlertDialog(
           backgroundColor: style.frontColor,
-          title: Text('Welcome to Campus Dynasty!', style: style.bold(size: 20)),
+          title: Text('Welcome to Hoops Dynasty!', style: style.bold(size: 20)),
           content: Text(
             'To get started, press the "New Game" button.',
             style: style.plain(color: style.textColor, size: 16),
@@ -51,17 +50,16 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   Widget build(BuildContext context) {
     final style = context.style;
-    final original = style.mode == UiMode.original;
-    final bg = original ? OriginalStyle.cdPrimary : style.backColor;
-    final fg = original ? Colors.white : style.textColor;
+    final bg = OriginalStyle.cdPrimary;
+    final fg = Colors.white;
     return Scaffold(
       backgroundColor: bg,
-      // the log, even when no game can be opened
+      // report a bug, even when no game can be opened
       floatingActionButtonLocation: FloatingActionButtonLocation.endTop,
       floatingActionButton: IconButton(
-        tooltip: 'Logs',
+        tooltip: 'Report a Bug',
         icon: Icon(Icons.bug_report_outlined, color: fg.withValues(alpha: 0.6)),
-        onPressed: () => openLogs(context),
+        onPressed: () => openBugReport(context),
       ),
       body: SafeArea(
         child: Padding(
@@ -71,13 +69,13 @@ class _HomeScreenState extends State<HomeScreen> {
             children: [
               const Spacer(),
               Image.asset(
-                original ? 'assets/images/icon_white.png' : 'assets/images/icon_color.png',
+                'assets/images/icon_white.png',
                 height: 120,
                 errorBuilder: (_, _, _) => const SizedBox(height: 120),
               ),
               const SizedBox(height: 24),
               Text(
-                'Campus Dynasty',
+                'Hoops Dynasty',
                 textAlign: TextAlign.center,
                 style: style.bold(color: fg, size: 34),
               ),
@@ -90,24 +88,24 @@ class _HomeScreenState extends State<HomeScreen> {
               const Spacer(),
               FilledButton(
                 style: FilledButton.styleFrom(
-                  backgroundColor: original ? Colors.white : null,
-                  foregroundColor: original ? OriginalStyle.cdPrimary : null,
+                  backgroundColor: Colors.white,
+                  foregroundColor: OriginalStyle.cdPrimary,
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NewCoachScreen())),
-                child: Text('New Game', style: style.bold(size: 18, color: original ? OriginalStyle.cdPrimary : null)),
+                child: Text('New Game', style: style.bold(size: 18, color: OriginalStyle.cdPrimary)),
               ),
               const SizedBox(height: 12),
               OutlinedButton(
                 style: OutlinedButton.styleFrom(
-                  foregroundColor: original ? Colors.white : null,
-                  side: original ? const BorderSide(color: Colors.white, width: 1.5) : null,
+                  foregroundColor: Colors.white,
+                  side: const BorderSide(color: Colors.white, width: 1.5),
                   padding: const EdgeInsets.symmetric(vertical: 16),
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                 ),
                 onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const LoadGameScreen())),
-                child: Text('Load Game', style: style.bold(size: 18, color: original ? Colors.white : null)),
+                child: Text('Load Game', style: style.bold(size: 18, color: Colors.white)),
               ),
               const SizedBox(height: 4),
               if (DevGalleryScreen.available)
@@ -115,29 +113,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   onPressed: () => openDevGallery(context),
                   child: Text('Screen Gallery (dev)', style: style.plain(color: fg.withValues(alpha: 0.7), size: 14)),
                 ),
-              TextButton(
-                onPressed: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => const AboutScreen())),
-                child: Text('About Campus Dynasty', style: style.plain(color: fg, size: 16)),
-              ),
-              Center(
-                child: SegmentedButton<UiMode>(
-                  segments: const [
-                    ButtonSegment(value: UiMode.original, label: Text('Original')),
-                    ButtonSegment(value: UiMode.modern, label: Text('Modern')),
-                  ],
-                  selected: {style.mode},
-                  onSelectionChanged: (s) => context.app.setMode(s.first),
-                  style: original
-                      ? SegmentedButton.styleFrom(
-                          foregroundColor: Colors.white,
-                          selectedForegroundColor: OriginalStyle.cdPrimary,
-                          selectedBackgroundColor: Colors.white,
-                          side: const BorderSide(color: Colors.white70),
-                        )
-                      : null,
-                ),
-              ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 24),
             ],
           ),
         ),

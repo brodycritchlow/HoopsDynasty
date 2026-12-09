@@ -2,8 +2,11 @@ import 'dart:io';
 
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
+import 'package:campus_dynasty/ui/screens/bug_report_screen.dart';
 import 'package:campus_dynasty/util/app_log.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 
 import 'flow_test.dart' show settle;
 
@@ -21,24 +24,59 @@ void main() {
     expect(text, contains('logs_test.dart')); // the stack trace
   });
 
-  testWidgets('the home screen opens the Logs screen', (tester) async {
-    appLog.error(StateError('shown'), null, context: 'Test');
+  testWidgets('the home screen bug opens Report a Bug; Send posts what happened', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
     await tester.pumpWidget(CampusDynastyApp(state: AppState()..seenTutorials.add('opens')));
     await settle(tester);
-    await tester.tap(find.byTooltip('Logs'));
+    await tester.tap(find.byTooltip('Report a Bug'));
     await settle(tester);
-    expect(find.text('Logs'), findsOneWidget);
-    expect(find.textContaining('Bad state: shown'), findsOneWidget);
-    await tester.tap(find.text('Problems only'));
+    expect(find.text('What happened?'), findsOneWidget);
+    // the real screen, with a fake upload
+    String? sent;
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .pushReplacement(
+          MaterialPageRoute<void>(builder: (_) => BugReportScreen(canSend: true, send: (d) async => sent = d)),
+        );
     await settle(tester);
-    expect(find.textContaining('Bad state: shown'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'My recruits vanished');
+    await tester.tap(find.text('Send'));
+    await settle(tester);
+    expect(sent, 'My recruits vanished');
+    expect(find.text('Bug report sent. Thank you!'), findsOneWidget);
+  });
+
+  testWidgets('without a webhook (or when sending fails) the report is copied instead', (tester) async {
+    String? copied;
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') copied = (call.arguments as Map)['text'] as String;
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    await tester.pumpWidget(CampusDynastyApp(state: AppState()..seenTutorials.add('opens')));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(
+          MaterialPageRoute<void>(
+            builder: (_) => BugReportScreen(canSend: true, send: (_) async => throw const SocketException('offline')),
+          ),
+        );
+    await settle(tester);
+    await tester.enterText(find.byType(TextField), 'Crash on sim');
+    await tester.tap(find.text('Send'));
+    await settle(tester);
+    expect(copied, startsWith('What happened:\nCrash on sim'));
+    expect(find.textContaining("Couldn't send the report"), findsOneWidget);
   });
 
   test('a bug report has the version, the game and the recent log; game events are logged', () {
     appLog.describeState = () => 'UC Davis (slot 2), season 53';
     appLog.game('PG Test Player entered the transfer portal.');
     final report = appLog.bugReport();
-    expect(report, startsWith('Campus Dynasty $appVersion'));
+    expect(report, startsWith('Hoops Dynasty $appVersion'));
     expect(report, contains('Game: UC Davis (slot 2), season 53'));
     expect(report, contains('GAME  PG Test Player entered the transfer portal.'));
     appLog.describeState = null;

@@ -248,7 +248,7 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
         appBar: AppBar(
           backgroundColor: style.backColor,
           foregroundColor: style.greyText,
-          elevation: style.mode == UiMode.original ? 4 : 0,
+          elevation: 4,
           centerTitle: true,
           title: Text('Game Options', style: style.plain(color: style.textColor, size: 22)),
         ),
@@ -328,8 +328,8 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: FloatingActionButton.extended(
           heroTag: 'continue',
-          backgroundColor: style.mode == UiMode.original ? OriginalStyle.cdSecondary : null,
-          foregroundColor: style.mode == UiMode.original ? Colors.white : null,
+          backgroundColor: OriginalStyle.cdSecondary,
+          foregroundColor: Colors.white,
           onPressed: () => Navigator.of(context).push(
             MaterialPageRoute(
               builder: (_) => ChooseSchoolScreen(
@@ -340,12 +340,7 @@ class _GameOptionsScreenState extends State<GameOptionsScreen> {
             ),
           ),
           icon: const Icon(Icons.arrow_forward),
-          label: Text(
-            'Continue',
-            style: style
-                .bold(size: 18, color: style.mode == UiMode.original ? Colors.white : null)
-                .copyWith(letterSpacing: 1.2),
-          ),
+          label: Text('Continue', style: style.bold(size: 18, color: Colors.white).copyWith(letterSpacing: 1.2)),
         ),
       ),
     );

@@ -1,3 +1,5 @@
+import '../../league/nit.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import 'coach_page.dart';
@@ -33,7 +35,10 @@ TextStyle rankingStyle(Color? color) =>
 /// A school's seed in that week's tournament game (conference seed in the conference tournament,
 /// national seed in the national tournament); null in the regular season.
 int? tournamentSeed(League league, School s, int week) {
-  if (week > conferenceChampionshipWeek) return s.seed;
+  if (week > conferenceChampionshipWeek) {
+    // an NIT game: the seed in its NIT bracket
+    return league.nitGameLabel(s.id, week) != null ? league.nitSeeds[s.id] : s.seed;
+  }
   if (week > regularSeasonFinaleWeek) return s.conferenceRanking;
   // a mid-season tournament game (weeks 5-7): the seed in its event's field
   if (league.isEventWeek(week)) {
@@ -271,7 +276,10 @@ class ScheduleTab extends StatelessWidget {
       final opp = home ? m.away : m.home;
       final g = league.playedGame(me.id, week);
       final tournament = week > regularSeasonFinaleWeek;
-      final seed = week > conferenceChampionshipWeek ? opp.seed : opp.conferenceRanking;
+      final nitLabel = league.nitGameLabel(me.id, week);
+      final seed = week > conferenceChampionshipWeek
+          ? (nitLabel != null ? league.nitSeeds[opp.id] : opp.seed)
+          : opp.conferenceRanking;
       final eventGame = isEventGame(week);
       final label = eventGame ? league.eventGameLabel(me.id, week)?.split(' · ').last : null;
       return ListTile(
@@ -282,13 +290,19 @@ class ScheduleTab extends StatelessWidget {
           seed: tournament ? seed : (eventGame ? event!.field.indexOf(opp.id) + 1 : null),
         ),
         subtitle: Text(
-          tournament ? weekName(week) : (label != null ? '$label · ${opp.record}' : opp.record),
+          tournament ? (nitLabel ?? weekName(week)) : (label != null ? '$label · ${opp.record}' : opp.record),
           style: style.plain(size: 15),
         ),
         trailing: g == null ? null : Text(scoreLine(g, me.id), style: style.plain(size: 16)),
         onTap: g == null ? () => showSchoolSheet(context, opp) : () => openGame(context, g),
       );
     }
+
+    // in the National Tournament (First Four included); an NIT school has its own section
+    final inNcaa =
+        league.firstFourOf(me.id) != null ||
+        (league.nationalTournament.isNotEmpty &&
+            league.nationalTournament.first.any((m) => m.home.id == me.id || m.away.id == me.id));
 
     // the First Four game (week 35, before the First Round, which shares the week)
     Widget firstFourRow(Matchup m) {
@@ -342,7 +356,7 @@ class ScheduleTab extends StatelessWidget {
                 if (league.scheduledGame(me.id, w) != null) row(w),
             ],
           ),
-        if (league.firstFourOf(me.id) != null || league.scheduledGame(me.id, conferenceChampionshipWeek + 1) != null)
+        if (inNcaa)
           style.section(
             title: 'National Tournament',
             children: [
@@ -351,6 +365,14 @@ class ScheduleTab extends StatelessWidget {
                 if (league.scheduledGame(me.id, w) != null &&
                     !(league.firstFourPending && league.scheduledGame(me.id, w) == league.firstFourOf(me.id)))
                   row(w),
+            ],
+          ),
+        if (league.userInNit)
+          style.section(
+            title: 'NIT',
+            children: [
+              for (var w = Nit.firstWeek; w < Nit.firstWeek + league.nitRounds; w++)
+                if (league.scheduledGame(me.id, w) != null) row(w),
             ],
           ),
         fabFiller,
@@ -453,7 +475,9 @@ class DashboardTab extends StatelessWidget {
         subtitle: Text(
           league.firstFourPending && league.firstFourOf(me.id) == m
               ? 'First Four'
-              : league.eventGameLabel(me.id, league.userWeek) ?? weekName(league.userWeek),
+              : league.eventGameLabel(me.id, league.userWeek) ??
+                    league.nitGameLabel(me.id, league.userWeek) ??
+                    weekName(league.userWeek),
           style: style.plain(size: 15),
         ),
         trailing: Text(opp.record, style: style.plain(size: 16)),
@@ -467,7 +491,7 @@ class DashboardTab extends StatelessWidget {
             league.userWeek <= conferenceChampionshipWeek
                 ? 'National Tournament'
                 : league.inNationalTournament
-                ? (league.userSchool.seed == 0 ? 'No Tournament Bid' : 'Eliminated')
+                ? (league.userSchool.seed == 0 && !league.userInNit ? 'No Tournament Bid' : 'Eliminated')
                 : 'Offseason',
             style: style.bold(size: 16),
           ),
@@ -594,10 +618,10 @@ class NewsTab extends StatelessWidget {
       final primary = hexToColor(me.primaryColor);
       return Card(
         color: style.frontColor,
-        elevation: style.mode == UiMode.original ? 6 : 0,
+        elevation: 6,
         margin: const EdgeInsets.all(8),
         clipBehavior: Clip.antiAlias,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(style.mode == UiMode.original ? 8 : 16)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
         child: InkWell(
           onTap: () => openNewsLink(context, n),
           child: Container(

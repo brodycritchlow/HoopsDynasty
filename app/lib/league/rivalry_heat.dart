@@ -4,6 +4,7 @@ import '../create/recruit_create.dart';
 import '../create/rivals.dart';
 import '../model/school.dart';
 import 'league.dart';
+import 'nit.dart';
 import 'realignment.dart';
 import 'archive.dart';
 import 'recruiting.dart';
@@ -100,7 +101,8 @@ extension RivalryHeat on League {
   void rivalryGameHeat(PlayedGame g) {
     final v = _gameHeat(
       season: g.season,
-      week: g.week,
+      // an NIT meeting heats up like a National Tournament first-round one, whatever the round
+      week: isNitGame(g) ? conferenceChampionshipWeek + 1 : g.week,
       home: g.home,
       away: g.away,
       homeScore: g.result.homeScore,
@@ -151,7 +153,7 @@ extension RivalryHeat on League {
         if (away == null) continue;
         final v = _gameHeat(
           season: r.season,
-          week: r.week,
+          week: r.nit ? conferenceChampionshipWeek + 1 : r.week, // as rivalryGameHeat does
           home: s,
           away: away,
           homeScore: r.homeScore,

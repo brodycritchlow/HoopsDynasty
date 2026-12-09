@@ -258,9 +258,9 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
     // back a point spent this offseason (the original had no undo)
     Widget card(Widget child, {VoidCallback? onTap}) => Card(
       color: style.frontColor,
-      elevation: style.mode == UiMode.original ? 6 : 0,
+      elevation: 6,
       margin: const EdgeInsets.fromLTRB(12, 6, 12, 6),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(style.mode == UiMode.original ? 8 : 14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: InkWell(onTap: onTap, child: child),
     );
     Widget upgrade(String label, String key, int value) => card(
@@ -405,14 +405,11 @@ class _CoachProgressScreenState extends State<CoachProgressScreen> {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             heroTag: null,
-            backgroundColor: style.mode == UiMode.original ? OriginalStyle.cdSecondary : null,
-            foregroundColor: style.mode == UiMode.original ? Colors.white : null,
+            backgroundColor: OriginalStyle.cdSecondary,
+            foregroundColor: Colors.white,
             onPressed: _continuing ? null : _continue,
             icon: const Icon(Icons.arrow_forward),
-            label: Text(
-              'Continue',
-              style: style.bold(size: 18, color: style.mode == UiMode.original ? Colors.white : null),
-            ),
+            label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
           ),
         ),
       ),
@@ -568,14 +565,11 @@ class DraftResultsScreen extends StatelessWidget {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             heroTag: null,
-            backgroundColor: style.mode == UiMode.original ? OriginalStyle.cdSecondary : null,
-            foregroundColor: style.mode == UiMode.original ? Colors.white : null,
+            backgroundColor: OriginalStyle.cdSecondary,
+            foregroundColor: Colors.white,
             onPressed: () => _continue(context),
             icon: const Icon(Icons.arrow_forward),
-            label: Text(
-              'Continue',
-              style: style.bold(size: 18, color: style.mode == UiMode.original ? Colors.white : null),
-            ),
+            label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
           ),
         ),
       ),
@@ -673,7 +667,6 @@ class _TrainingScreenState extends State<TrainingScreen> {
     final style = context.style;
     final league = app.league!;
     final players = league.trainingPlayers();
-    final original = style.mode == UiMode.original;
 
     int value(Player p, String a) => switch (a) {
       'ins' => p.ins,
@@ -764,11 +757,11 @@ class _TrainingScreenState extends State<TrainingScreen> {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             heroTag: null,
-            backgroundColor: original ? OriginalStyle.cdSecondary : null,
-            foregroundColor: original ? Colors.white : null,
+            backgroundColor: OriginalStyle.cdSecondary,
+            foregroundColor: Colors.white,
             onPressed: _continue,
             icon: const Icon(Icons.arrow_forward),
-            label: Text('Continue', style: style.bold(size: 18, color: original ? Colors.white : null)),
+            label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
           ),
         ),
       ),

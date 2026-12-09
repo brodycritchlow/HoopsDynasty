@@ -104,4 +104,12 @@ void main() {
     expect(p.position, 'PG');
     expect(p.positionid, 1);
   });
+
+  testWidgets('Edit Player: only the user\'s own players can be edited', (tester) async {
+    await show(tester, (l) {
+      final other = l.schools.firstWhere((s) => s.id != l.userSchoolId && (l.rosters[s.id]?.isNotEmpty ?? false));
+      return PlayerScreen(player: l.rosters[other.id]!.first, school: other);
+    });
+    expect(find.byTooltip('Edit Player'), findsNothing);
+  });
 }

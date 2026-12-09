@@ -1,3 +1,4 @@
+import 'nit.dart';
 import '../model/school.dart';
 import 'league.dart';
 
@@ -96,9 +97,12 @@ extension Selection on League {
     if (firstFour.isNotEmpty) return firstFour.any((m) => g.involves(m.home.id) && g.involves(m.away.id));
     // a save from before the First Four was kept: not one of the bracket's first-round games
     return nationalTournament.isNotEmpty &&
+        !isNitGame(g) &&
         !nationalTournament.first.any((m) => g.involves(m.home.id) && g.involves(m.away.id));
   }
 
   /// The week name of a played game ("First Four" for the play-in games).
-  String playedWeekName(PlayedGame g) => isFirstFourGame(g) ? 'First Four' : weekName(g.week);
+  String playedWeekName(PlayedGame g) => isFirstFourGame(g)
+      ? 'First Four'
+      : (isNitGame(g) ? 'NIT ${nitRoundName(g.week - Nit.firstWeek + 1)}' : weekName(g.week));
 }

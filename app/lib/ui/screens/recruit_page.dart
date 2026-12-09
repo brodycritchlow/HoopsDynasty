@@ -173,7 +173,12 @@ void showRecruitSheet(BuildContext context, Recruit r, {VoidCallback? onChanged}
             child: Column(
               children: [
                 line([
-                  cell(r.isTransfer ? 'Transfer From' : 'High School', r.highSchool),
+                  cell(
+                    league.isFollowing(r, league.userSchool)
+                        ? 'Following You'
+                        : (r.isTransfer ? 'Transfer From' : 'High School'),
+                    r.highSchool,
+                  ),
                   cell('Hometown', recruitHometown(league, r)),
                   cell('Archetype', archetype),
                 ]),
@@ -304,9 +309,9 @@ Widget _card(BuildContext context, Widget child, {String? title}) {
   final style = context.style;
   return Card(
     color: style.frontColor,
-    elevation: style.mode == UiMode.original ? 6 : 0,
+    elevation: 6,
     margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(style.mode == UiMode.original ? 10 : 14)),
+    shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
     child: Padding(
       padding: const EdgeInsets.symmetric(vertical: 6),
       child: title == null

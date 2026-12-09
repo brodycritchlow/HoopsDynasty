@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../model/player.dart';
 import '../app_state.dart';
-import '../style.dart';
 import '../widgets.dart';
 import 'player_page.dart';
 
@@ -20,7 +19,7 @@ class RosterScreen extends StatelessWidget {
     List<Player> depth(int lineup) =>
         roster.where((p) => p.lineup == lineup).toList()..sort((a, b) => a.role.compareTo(b.role));
     Widget tile(Player p) => ListTile(
-      dense: style.mode == UiMode.original,
+      dense: true,
       leading: JerseyAvatar(p, me),
       title: Text(p.name, style: style.bold(size: 16)),
       subtitle: Text(

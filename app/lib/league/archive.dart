@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import '../model/player.dart';
 import 'history.dart';
 import 'league.dart';
+import 'nit.dart';
 import 'legacy.dart';
 import 'save_codec.dart';
 import 'selection.dart';
@@ -31,9 +32,10 @@ class GameRecord {
     required this.awayScore,
     this.overtimes = 0,
     this.firstFour = false,
+    this.nit = false,
   });
 
-  factory GameRecord.of(PlayedGame g, {bool firstFour = false}) => GameRecord(
+  factory GameRecord.of(PlayedGame g, {bool firstFour = false, bool nit = false}) => GameRecord(
     season: g.season,
     week: g.week,
     home: g.home.id,
@@ -42,10 +44,14 @@ class GameRecord {
     awayScore: g.result.awayScore,
     overtimes: g.result.overtimes,
     firstFour: firstFour,
+    nit: nit,
   );
 
   final int season, week, home, away, homeScore, awayScore, overtimes;
   final bool firstFour;
+
+  /// An NIT game (league/nit.dart), not the National Tournament's.
+  final bool nit;
 
   bool involves(int schoolId) => home == schoolId || away == schoolId;
   int get winner => homeScore > awayScore ? home : away;
@@ -64,16 +70,26 @@ class GameRecord {
 }
 
 /// A sealed season's results, three 32-bit ints a game:
-/// `home << 16 | away`, `week | overtimes << 8 | firstFour << 15`, `homeScore << 16 | awayScore`.
+/// `home << 16 | away`, `week | overtimes << 8 | nit << 14 | firstFour << 15`, `homeScore << 16 | awayScore`
+/// (overtimes take 6 bits; older archives never had more than 63).
 class SeasonResults {
   SeasonResults(this.season, this.data);
 
-  factory SeasonResults.of(int season, List<PlayedGame> games, {Set<PlayedGame> firstFour = const {}}) {
+  factory SeasonResults.of(
+    int season,
+    List<PlayedGame> games, {
+    Set<PlayedGame> firstFour = const {},
+    Set<PlayedGame> nit = const {},
+  }) {
     final d = Int32List(games.length * 3);
     for (var i = 0; i < games.length; i++) {
       final g = games[i], r = g.result;
       d[i * 3] = g.home.id << 16 | g.away.id;
-      d[i * 3 + 1] = g.week | r.overtimes.clamp(0, 127) << 8 | (firstFour.contains(g) ? 1 << 15 : 0);
+      d[i * 3 + 1] =
+          g.week |
+          r.overtimes.clamp(0, 63) << 8 |
+          (nit.contains(g) ? 1 << 14 : 0) |
+          (firstFour.contains(g) ? 1 << 15 : 0);
       d[i * 3 + 2] = r.homeScore << 16 | r.awayScore;
     }
     return SeasonResults(season, d);
@@ -94,7 +110,8 @@ class SeasonResults {
     return GameRecord(
       season: season,
       week: b & 0xff,
-      overtimes: (b >> 8) & 0x7f,
+      overtimes: (b >> 8) & 0x3f,
+      nit: (b >> 14) & 1 == 1,
       firstFour: (b >> 15) & 1 == 1,
       home: a >> 16,
       away: a & 0xffff,
@@ -182,7 +199,7 @@ extension SeasonArchiving on League {
     }
     for (final g in games) {
       if (seasons != null && !seasons.contains(g.season)) continue;
-      if (g.involves(schoolId)) yield GameRecord.of(g, firstFour: isFirstFourGame(g));
+      if (g.involves(schoolId)) yield GameRecord.of(g, firstFour: isFirstFourGame(g), nit: isNitGame(g));
     }
   }
 
@@ -258,7 +275,7 @@ extension SeasonArchiving on League {
   /// Seals every season up to [last] that is still in memory: its games and news, and the players who
   /// left after it (with their history rows), go to a [SeasonArchive] for the next save, and leave
   /// memory. [firstFour]: this season's First Four games (the bracket is cleared by then).
-  void sealSeasonsThrough(int last, {Set<PlayedGame> firstFour = const {}}) {
+  void sealSeasonsThrough(int last, {Set<PlayedGame> firstFour = const {}, Set<PlayedGame> nit = const {}}) {
     // the career tally must have counted every game before they go
     playersCareerRecord();
     final old = games.where((g) => g.season <= last && !archivedResults.containsKey(g.season)).toList();
@@ -320,7 +337,7 @@ extension SeasonArchiving on League {
             if (n.season == s) newsToJson(n, n.game == null ? -1 : (index[n.game!] ?? -1)),
         ],
       };
-      final results = SeasonResults.of(s, gs, firstFour: firstFour);
+      final results = SeasonResults.of(s, gs, firstFour: firstFour, nit: nit);
       archivedResults[s] = results;
       pendingArchives.add(SeasonArchive(s, json, results));
     }

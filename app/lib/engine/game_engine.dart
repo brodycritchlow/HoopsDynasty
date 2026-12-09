@@ -141,8 +141,9 @@ class GameEngine {
     // ---- team ratings (coach off/def, seeds, home court, momentum)
     final seedDiff = awaySeed - homeSeed;
     num weekDiv() => userWeek <= 34 ? 4 : (userWeek <= 37 ? 0.5 : 1.5);
-    // home court: regular-season games not on a neutral floor (mid-season tournaments are)
-    final homeCourt = userWeek <= 30 && !neutral ? 3 : 0;
+    // home court: games not on a neutral floor (mid-season tournaments and the postseason are, except the
+    // NIT's early rounds at the better seed's gym)
+    final homeCourt = !neutral ? 3 : 0;
     double homeOff =
         0.5 * (0.5 * (homeCoach.off - awayCoach.def) + seedDiff / weekDiv()) + homeCourt + 0.5 * momentum(home);
     double homeDef =

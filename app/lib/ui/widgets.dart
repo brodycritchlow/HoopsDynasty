@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../league/league.dart';
+import '../league/selection.dart';
 import '../model/player.dart';
 import '../model/school.dart';
 import 'app_state.dart';
@@ -32,7 +33,7 @@ class ScoreTile extends StatelessWidget {
       final dim = played && !won;
       final rank = rankOf?.call(s) ?? 0;
       return ListTile(
-        dense: style.mode == UiMode.original,
+        dense: true,
         leading: SchoolAvatar(s, size: 36),
         title: Row(
           children: [
@@ -117,10 +118,7 @@ class JerseyAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(context.style.mode == UiMode.original ? size / 2 : 10),
-      ),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(size / 2)),
       child: Text(
         player.jersey,
         style: TextStyle(
@@ -139,4 +137,4 @@ String heightDisplay(Player p) => "${p.heightInches ~/ 12}'${p.heightInches % 12
 String perGame(int total, int games) => games == 0 ? '0.0' : (total / games).toStringAsFixed(1);
 
 String gameCaption(League league, PlayedGame g) =>
-    'Final${g.result.overtimes > 0 ? ' (${g.result.overtimes > 1 ? '${g.result.overtimes}' : ''}OT)' : ''} · ${weekName(g.week)}';
+    'Final${g.result.overtimes > 0 ? ' (${g.result.overtimes > 1 ? '${g.result.overtimes}' : ''}OT)' : ''} · ${league.playedWeekName(g)}';

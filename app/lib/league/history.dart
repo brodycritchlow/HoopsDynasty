@@ -1,6 +1,8 @@
 // Season history rows (the original's Save..SchoolHistory / CoachHistory / PlayerHistory /
 // LeagueHistory tables), written by schoolPrestigeUpdate and historyUpdate at the end of a season.
 
+import 'nit.dart';
+
 /// One school's season (saveSchoolsHistory).
 class SchoolSeason {
   SchoolSeason({
@@ -16,12 +18,16 @@ class SchoolSeason {
     required this.prestigeBefore,
     required this.prestigeAfter,
     this.firstFour = 0,
+    this.nit = 0,
   });
 
   final int season, school, coach, wins, losses;
 
   /// The First Four (not in the original): 0 not in it, 1 won it, 2 lost it (round is then 1).
   final int firstFour;
+
+  /// The NIT (not in the original): 0 not in it, 1..5 the round of its last game, 6 champion (league/nit.dart).
+  final int nit;
 
   /// National tournament: 0 none, 1..6 the round of the last game, 7 champion.
   final int round;
@@ -43,6 +49,7 @@ class SchoolSeason {
     'prestigeBefore': prestigeBefore,
     'prestigeAfter': prestigeAfter,
     if (firstFour != 0) 'ff': firstFour,
+    if (nit != 0) 'nit': nit,
   };
 
   factory SchoolSeason.fromJson(Map<String, dynamic> j) => SchoolSeason(
@@ -58,10 +65,12 @@ class SchoolSeason {
     prestigeBefore: j['prestigeBefore'] as int,
     prestigeAfter: j['prestigeAfter'] as int,
     firstFour: (j['ff'] as int?) ?? 0,
+    nit: (j['nit'] as int?) ?? 0,
   );
 
   /// The season's national tournament result ("First Four" for a play-in loss).
-  String get resultName => firstFour == 2 ? 'First Four' : roundName(round);
+  String get resultName =>
+      firstFour == 2 ? 'First Four' : (round == 0 && nit > 0 ? nitResultName(nit) : roundName(round));
 }
 
 /// The league's season (saveLeagueHistory): the national champion.

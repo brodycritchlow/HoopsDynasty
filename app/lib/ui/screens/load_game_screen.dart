@@ -95,7 +95,6 @@ class _LoadGameScreenState extends State<LoadGameScreen> {
   @override
   Widget build(BuildContext context) {
     final style = context.style;
-    final original = style.mode == UiMode.original;
     return Scaffold(
       backgroundColor: style.backColor,
       appBar: AppBar(
@@ -122,8 +121,8 @@ class _LoadGameScreenState extends State<LoadGameScreen> {
               for (final m in saves)
                 Card(
                   color: style.frontColor,
-                  elevation: original ? 6 : 1,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+                  elevation: 6,
+                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                   child: ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
                     leading: SchoolAvatar.letterAvatar(

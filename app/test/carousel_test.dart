@@ -119,6 +119,7 @@ void main() {
     expect(me.schools.split(',').last, '${target.id}');
     expect(week.vacancies, contains(old.id));
     expect(l.news.last.story, '${target.school} hires ${me.name} away from ${old.school}.');
+    expect(l.userFormerSchoolId, old.id); // his players there may follow him (startRetention)
     l.finishCarousel();
     expect(l.coachBySchool[old.id], isNotNull);
     expect(l.coachBySchool[old.id]!.id, isNot(me.id));

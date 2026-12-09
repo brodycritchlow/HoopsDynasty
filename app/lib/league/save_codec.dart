@@ -103,6 +103,8 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
     if (l.userTransfersOut.isNotEmpty) 'userTransfersOut': l.userTransfersOut,
     if (l.offseasonStep != null) 'offseasonStep': l.offseasonStep,
     if (l.transferSummaryPending) 'transferSummaryPending': true,
+    if (l.userFormerSchoolId >= 0) 'userFormerSchoolId': l.userFormerSchoolId,
+    if (l.coachFollowers.isNotEmpty) 'coachFollowers': l.coachFollowers.toList(),
     if (l.nilAsks.isNotEmpty) 'nilAsks': [for (final a in l.nilAsks) a.toJson()],
     if (l.portalPlayers.isNotEmpty) 'portalPlayers': [for (final p in l.portalPlayers.values) p.toJson()],
     if (l.nilFund.isNotEmpty) 'nilFund': {for (final e in l.nilFund.entries) '${e.key}': e.value},
@@ -130,6 +132,14 @@ Map<String, dynamic> leagueToSave(League l, {bool archived = true}) {
         for (final m in l.firstFour) [m.home.id, m.away.id],
       ],
     if (!l.firstFourPlayed) 'firstFourPlayed': false,
+    if (l.nit.isNotEmpty)
+      'nit': [
+        for (final round in l.nit)
+          [
+            for (final m in round) [m.home.id, m.away.id],
+          ],
+      ],
+    if (l.nitSeeds.isNotEmpty) 'nitSeeds': {for (final e in l.nitSeeds.entries) '${e.key}': e.value},
     'schedule': [
       for (final w in l.schedule)
         [
@@ -273,6 +283,8 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
   l.userTransfersOut.addAll(((j['userTransfersOut'] as List?) ?? const []).cast<int>());
   l.offseasonStep = j['offseasonStep'] as String?;
   l.transferSummaryPending = (j['transferSummaryPending'] as bool?) ?? false;
+  l.userFormerSchoolId = (j['userFormerSchoolId'] as int?) ?? -1;
+  l.coachFollowers.addAll(((j['coachFollowers'] as List?) ?? const []).cast<int>());
   for (final a in (j['nilAsks'] as List?) ?? const []) {
     l.nilAsks.add(NilAsk.fromJson(a as Map<String, dynamic>));
   }
@@ -324,6 +336,14 @@ League leagueFromSave(GameData data, Map<String, dynamic> j) {
     l.firstFour.add((home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!));
   }
   l.firstFourPlayed = (j['firstFourPlayed'] as bool?) ?? true;
+  for (final round in (j['nit'] as List?) ?? const []) {
+    l.nit.add([
+      for (final m in round as List) (home: l.schoolById[(m as List)[0] as int]!, away: l.schoolById[m[1] as int]!),
+    ]);
+  }
+  for (final e in ((j['nitSeeds'] as Map?) ?? const {}).entries) {
+    l.nitSeeds[int.parse(e.key as String)] = e.value as int;
+  }
 
   for (final n in j['news'] as List) {
     final m = n as Map<String, dynamic>;

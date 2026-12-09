@@ -257,7 +257,6 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
     final style = context.style;
     final league = app.league!;
     final me = league.userSchool;
-    final original = style.mode == UiMode.original;
     final review = !league.inRecruiting;
 
     // the band under the tabs: Scholarships, Prestige, Budget
@@ -395,6 +394,11 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
       for (final r in league.recruits)
         if (isLost(r)) r,
     ]..sort((a, b) => a.natrank.compareTo(b.natrank));
+    // players from the user's old school who want to follow him (until they sign with him: then Committed)
+    final following = [
+      for (final r in league.recruits)
+        if (league.coachFollowers.contains(r.id) && r.committed != me.id) r,
+    ]..sort((a, b) => a.natrank.compareTo(b.natrank));
     // the recruiting class rankings (Schools tab, review week only): each rating computed once
     final classRating = review
         ? {for (final s in league.schools) s.id: league.recruitingClassRating(s.id)}
@@ -472,7 +476,7 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                     children: [
                       listOrEmpty(uncommitted, 'No Matching Recruits'),
                       listOrEmpty(targets, 'No Targeted Recruits'),
-                      commits.isEmpty && lost.isEmpty && league.userTransfersOut.isEmpty
+                      commits.isEmpty && lost.isEmpty && following.isEmpty && league.userTransfersOut.isEmpty
                           ? listOrEmpty(commits, 'No Commitments')
                           : ListView(
                               padding: const EdgeInsets.only(bottom: 96),
@@ -485,6 +489,11 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
                                 ),
                                 if (lost.isNotEmpty)
                                   style.section(title: 'Lost', children: [for (final r in lost) recruitRow(r)]),
+                                if (following.isNotEmpty)
+                                  style.section(
+                                    title: 'Wants to Follow',
+                                    children: [for (final r in following) recruitRow(r)],
+                                  ),
                                 // the user's players who entered the transfer portal, and where they stand
                                 if (league.userTransfersOut.isNotEmpty)
                                   style.section(
@@ -581,14 +590,11 @@ class _RecruitingScreenState extends State<RecruitingScreen> {
             floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
             floatingActionButton: FloatingActionButton.extended(
               heroTag: null,
-              backgroundColor: original ? OriginalStyle.cdSecondary : null,
-              foregroundColor: original ? Colors.white : null,
+              backgroundColor: OriginalStyle.cdSecondary,
+              foregroundColor: Colors.white,
               onPressed: _advance,
               icon: Icon(review ? Icons.check : Icons.fast_forward),
-              label: Text(
-                review ? 'Done' : 'Advance',
-                style: style.bold(size: 18, color: original ? Colors.white : null),
-              ),
+              label: Text(review ? 'Done' : 'Advance', style: style.bold(size: 18, color: Colors.white)),
             ),
           ),
         ),

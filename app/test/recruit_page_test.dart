@@ -120,6 +120,17 @@ void main() {
     await tester.tap(find.byTooltip('Filter'));
     await settle(tester);
     expect(find.textContaining('Matching Recruits: ', findRichText: true), findsOneWidget);
+    // the dropdowns and checkboxes share one right-hand column (the stat picker sits beside its label)
+    Rect rectOf(Element e) => tester.getRect(find.byWidget(e.widget));
+    final drops = find.byType(DropdownButton<String>).evaluate().where((e) {
+      return (e.widget as DropdownButton<String>).value != 'OFF';
+    });
+    final rights = {
+      for (final e in drops) rectOf(e).right,
+      for (final e in find.byType(Checkbox).evaluate()) rectOf(e).right,
+    };
+    expect(rights, hasLength(1));
+    expect({for (final e in drops) rectOf(e).left}, hasLength(1));
     await tester.tap(find.text('Done'));
     await settle(tester);
   });
@@ -186,6 +197,29 @@ void main() {
     } else {
       expect(find.text('Transferred Out'), findsNothing);
     }
+  });
+
+  testWidgets('Recruiting: the Commits tab lists the players who want to follow the user', (tester) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final follower = l.uncommittedRecruits.firstWhere((r) => r.isTransfer);
+    l.coachFollowers.add(follower.id);
+    addTearDown(l.coachFollowers.clear);
+    final state = AppState()
+      ..seenTutorials.addAll(['dashboard', 'recruiting'])
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    tester
+        .state<NavigatorState>(find.byType(Navigator).first)
+        .push(MaterialPageRoute<void>(builder: (_) => const RecruitingScreen()));
+    await settle(tester);
+    await tester.tap(find.widgetWithText(Tab, 'Commits'));
+    await settle(tester);
+    await tester.scrollUntilVisible(find.text('Wants to Follow'), 300, scrollable: find.byType(Scrollable).last);
+    expect(find.text('Wants to Follow'), findsOneWidget);
+    expect(find.text(recruitName(follower)), findsWidgets);
   });
 
   testWidgets('Recruiting opens with the transfer summary once (also after a relaunch)', (tester) async {

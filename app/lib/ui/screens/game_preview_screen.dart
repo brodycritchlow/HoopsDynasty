@@ -1,8 +1,11 @@
+import '../../league/nit.dart';
+
 import 'package:material_ui/material_ui.dart';
 
 import '../../create/schedule_create.dart';
 import '../../league/archive.dart';
 import '../../league/league.dart';
+import '../../league/midseason.dart';
 import '../../league/prediction.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
@@ -16,8 +19,11 @@ void openPreview(BuildContext context, School home, School away, int week) => Na
   ),
 );
 
-/// GamePreview: "HOME vs. AWAY" over both schools (record, week), then Predictions (win ring, score,
-/// O/U), Team Preview (per-game stats side by side) and Matchup (series record, previous games).
+/// GamePreview: "HOME vs. AWAY" over both schools (record, week), then Predictions (win ring, and the
+/// sportsbook line: spread, total, moneyline; not in the original, which showed the score and O/U), Team Preview (per-game stats side by side) and Matchup (series record, previous games).
+/// Width of one betting line column.
+const _lineCell = 78.0;
+
 class GamePreviewScreen extends StatelessWidget {
   const GamePreviewScreen({super.key, required this.home, required this.away, required this.week});
   final School home, away;
@@ -39,7 +45,7 @@ class GamePreviewScreen extends StatelessWidget {
 
     Widget card(String title, Widget child) => Card(
       color: style.frontColor,
-      elevation: style.mode == UiMode.original ? 6 : 0,
+      elevation: 6,
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(
@@ -81,6 +87,55 @@ class GamePreviewScreen extends StatelessWidget {
       ),
     );
     String f(double v) => v.toStringAsFixed(1);
+    final line = p.line;
+    final neutral = week <= regularSeasonFinaleWeek ? league.isNeutralSite(week, home.id, away.id) : true;
+    // one sportsbook button: the number over its price
+    Widget lineCell(String top, String? bottom) => Container(
+      width: _lineCell - 6,
+      // one height for every box: the moneyline (no price under it) is centred in the same size
+      height: 50,
+      margin: const EdgeInsets.symmetric(horizontal: 3),
+      decoration: BoxDecoration(
+        color: style.backColor,
+        borderRadius: BorderRadius.circular(6),
+        border: Border.all(color: style.greyText.withValues(alpha: 0.25)),
+      ),
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Text(top, style: style.bold(size: 15)),
+          if (bottom != null) Text(bottom, style: style.plain(color: style.greyText, size: 12)),
+        ],
+      ),
+    );
+    Widget lineRow(School s, double spread, String side, int money, {required bool at}) => Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(
+            child: InkWell(
+              onTap: () => openSchool(context, s),
+              child: Row(
+                children: [
+                  SchoolAvatar(s, size: 34),
+                  const SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      '${at ? '@ ' : ''}${s.abbr}',
+                      overflow: TextOverflow.ellipsis,
+                      style: style.bold(size: 16),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          lineCell(BettingLine.spreadText(spread), BettingLine.oddsText(BettingLine.juice)),
+          lineCell('$side ${BettingLine.totalText(line.total)}', BettingLine.oddsText(BettingLine.juice)),
+          lineCell(BettingLine.oddsText(money), null),
+        ],
+      ),
+    );
 
     final predictions = ListView(
       padding: const EdgeInsets.only(top: 8, bottom: 24),
@@ -125,20 +180,31 @@ class GamePreviewScreen extends StatelessWidget {
           ),
         ),
         card(
-          'Score Prediction',
-          Row(
+          'Betting Line',
+          Column(
             children: [
-              Expanded(
-                child: Column(
-                  children: [teamRow(home, '${p.homePoints}', size: 34), teamRow(away, '${p.awayPoints}', size: 34)],
-                ),
-              ),
-              const SizedBox(width: 16),
-              Column(
+              Row(
                 children: [
-                  Text('O/U', style: style.plain(color: style.greyText, size: 16)),
-                  Text('${p.overUnder}', style: style.plain(color: style.greyText, size: 16)),
+                  const Expanded(child: SizedBox()),
+                  for (final h in ['SPREAD', 'TOTAL', 'MONEY'])
+                    SizedBox(
+                      width: _lineCell,
+                      child: Text(
+                        h,
+                        textAlign: TextAlign.center,
+                        style: style.plain(color: style.greyText, size: 12).copyWith(letterSpacing: 0.8),
+                      ),
+                    ),
                 ],
+              ),
+              const SizedBox(height: 6),
+              // sportsbooks list the away team first, the home team under it with "@"
+              lineRow(away, line.awaySpread, 'O', line.awayMoneyline, at: false),
+              lineRow(home, line.homeSpread, 'U', line.homeMoneyline, at: true),
+              const SizedBox(height: 8),
+              Text(
+                neutral ? 'Neutral site' : 'Projected: ${home.abbr} ${p.homePoints}, ${away.abbr} ${p.awayPoints}',
+                style: style.plain(color: style.greyText, size: 13),
               ),
             ],
           ),
@@ -192,7 +258,10 @@ class GamePreviewScreen extends StatelessWidget {
                           '${league.schoolById[g.winner]?.school ?? ''} won ${g.scoreFor(g.winner)}',
                           style: style.plain(color: style.textColor, size: 14),
                         ),
-                        subtitle: Text(g.firstFour ? 'First Four' : weekName(g.week), style: style.plain(size: 12)),
+                        subtitle: Text(
+                          g.firstFour ? 'First Four' : (g.nit ? nitWeekName(g.week) : weekName(g.week)),
+                          style: style.plain(size: 12),
+                        ),
                         onTap: () async {
                           final messenger = ScaffoldMessenger.of(context);
                           final played = await league.loadGame(g);
@@ -239,7 +308,7 @@ class GamePreviewScreen extends StatelessWidget {
                       ),
                       const SizedBox(width: 12),
                       Text(
-                        weekName(week).replaceFirst(' ', '\n'),
+                        (league.nitGameLabel(home.id, week) ?? weekName(week)).replaceFirst(' ', '\n'),
                         textAlign: TextAlign.center,
                         style: style.plain(color: style.greyText, size: 16),
                       ),

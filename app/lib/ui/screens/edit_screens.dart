@@ -321,10 +321,11 @@ class _EditPlayerDialogState extends State<EditPlayerDialog> {
   late final List<int> _jerseys = () {
     final list = jerseyChoices(context.app.league!.rosters[p.schoolid]!, p);
     final mine = int.tryParse(p.jersey);
-    if (mine != null && !list.contains(mine))
+    if (mine != null && !list.contains(mine)) {
       list
         ..add(mine)
         ..sort();
+    }
     return list;
   }();
   late int _jerseyIndex = math.max(0, _jerseys.indexOf(int.tryParse(p.jersey) ?? -1));

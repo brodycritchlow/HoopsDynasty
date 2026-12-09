@@ -11,7 +11,6 @@ import 'package:campus_dynasty/ui/screens/box_score_screen.dart';
 import 'package:campus_dynasty/ui/screens/choose_school_screen.dart';
 import 'package:campus_dynasty/ui/screens/new_coach_screen.dart';
 import 'package:campus_dynasty/ui/screens/roster_screen.dart';
-import 'package:campus_dynasty/ui/style.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -70,18 +69,17 @@ void main() {
     data = await GameData.load((n) => File('assets/data/$n.json').readAsString());
   });
 
-  for (final mode in UiMode.values) {
+  {
     for (final dark in [false, true]) {
-      testWidgets('screens ${mode.name} ${dark ? 'dark' : 'light'}', (tester) async {
+      testWidgets('screens ${dark ? 'dark' : 'light'}', (tester) async {
         debugDisableShadows = false; // flutter_test paints shadows as black outlines otherwise
         addTearDown(() => debugDisableShadows = true);
         tester.view.physicalSize = const Size(1170, 2532);
         tester.view.devicePixelRatio = 3;
         addTearDown(tester.view.reset);
-        final tag = '${mode.name}_${dark ? 'dark' : 'light'}';
+        final tag = dark ? 'dark' : 'light';
 
         final state = AppState()
-          ..mode = mode
           ..dark = dark
           ..data = data;
         final league = League.create(

@@ -104,6 +104,7 @@ final _entries = <_Entry>[
   _Entry('First Four (bracket)', _Stage.firstFour, (_) => const NationalTournamentScreen()),
   _Entry('First Four (dashboard)', _Stage.firstFour, (_) => const Shell()),
   _Entry('National Tournament', _Stage.nationalTournament, (_) => const NationalTournamentScreen()),
+  _Entry('NIT', _Stage.nationalTournament, (_) => const NitScreen()),
   _Entry('Awards', _Stage.nationalTournament, (_) => const AwardsScreen()),
   _Entry('Upgrade Coach', _Stage.coachProgress, (_) => const CoachProgressScreen()),
   _Entry('Available Jobs (carousel)', _Stage.carousel, (_) => const CarouselScreen()),

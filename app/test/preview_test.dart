@@ -32,6 +32,29 @@ void main() {
     expect(q.homePercentage, lessThan(0.5));
   });
 
+  test('betting line: half-point spread for the favourite, -110 sides, moneylines with the book margin', () {
+    final l = League.create(data, userSchoolId: 0, seed: 4);
+    for (var i = 0; i < 10; i++) {
+      l.simWeek();
+    }
+    final ranked = [...l.schools]..sort((a, b) => a.nationalRanking.compareTo(b.nationalRanking));
+    final line = l.matchupPrediction(ranked.first, ranked[40]).line;
+    expect(line.homeSpread, lessThan(0)); // home (the better team) gives points
+    expect(line.awaySpread, -line.homeSpread);
+    expect((line.homeSpread * 2) % 1, 0); // to the half point
+    expect(line.homeMoneyline, lessThan(0));
+    expect(line.awayMoneyline, greaterThan(0));
+    // the favourite's price is steeper than the underdog's payout (the book's margin)
+    expect(line.homeMoneyline.abs(), greaterThan(line.awayMoneyline));
+    // a coin flip is -110 both ways; text formats
+    expect(BettingLine.moneyline(0.5 + BettingLine.vig / 2), -110);
+    expect(BettingLine.spreadText(0), 'PK');
+    expect(BettingLine.spreadText(-6.5), '-6.5');
+    expect(BettingLine.spreadText(3), '+3');
+    expect(BettingLine.oddsText(240), '+240');
+    expect(BettingLine.moneyline(0.999), -9900);
+  });
+
   test('a game watched live from the bracket is not replayed by simWeek', () {
     final l = League.create(data, userSchoolId: 0, seed: 4);
     while (!l.inConferenceTournament) {
@@ -73,7 +96,23 @@ void main() {
     await settle(tester);
     expect(find.text('${m.home.abbr} vs. ${m.away.abbr}'), findsOneWidget);
     expect(find.text('Win Prediction'), findsOneWidget);
-    expect(find.text('Score Prediction'), findsOneWidget);
+    expect(find.text('Betting Line'), findsOneWidget);
+    final line = l.matchupPrediction(m.home, m.away).line;
+    expect(find.text('@ ${m.home.abbr}'), findsOneWidget);
+    expect(find.text(BettingLine.spreadText(line.homeSpread)), findsWidgets);
+    expect(find.text('O ${BettingLine.totalText(line.total)}'), findsOneWidget);
+    expect(find.text(BettingLine.oddsText(line.homeMoneyline)), findsWidgets);
+    expect(tester.takeException(), isNull);
+    // every box in the line is the same size (the moneyline too)
+    final boxes = find.ancestor(
+      of: find.text(BettingLine.oddsText(line.homeMoneyline)),
+      matching: find.byType(Container),
+    );
+    final spreadBox = find.ancestor(
+      of: find.text(BettingLine.spreadText(line.homeSpread)),
+      matching: find.byType(Container),
+    );
+    expect(tester.getSize(boxes.first), tester.getSize(spreadBox.first));
     await tester.tap(find.widgetWithText(Tab, 'Team Preview'));
     await settle(tester);
     expect(find.text('PAPG'), findsOneWidget);

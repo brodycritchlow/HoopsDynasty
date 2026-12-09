@@ -402,3 +402,59 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   Season / Sim Season. Each appears only when it applies.
 - The user's own job change no longer posts "A rivalry is brewing with <the new school>" (the coach-move
   heat between the two schools still counts).
+
+## Player editing, recruit filter, coach followers (2026-12-08)
+
+- **[Differs] Edit Player only on the user's own players** (`player_page.dart`): the pencil is hidden on
+  every other school's player pages.
+- **Recruit filter layout**: every dropdown and checkbox sits in one fixed right-hand column (the label is
+  `Expanded`; `Flexible` + `Spacer` left short labels' rows short, so the State dropdown sat 8 px left).
+- **[Differs] Players follow the coach** (`transfers.dart` `followChance` / `_rollFollowers`): when the
+  user is hired away (not fired), `acceptOffer` keeps `userFormerSchoolId`; at the next retention each
+  scholarship player there rolls 10% + a third of the prestige gained + 5 for a starter − 5 for a
+  senior-to-be (3..30%, about 1-2 a move). Followers enter the portal, are a Notification, and
+  `coachFollowers` (saved) gives them +4 interest in the user's school (`recruitInterestInSchool`) and
+  ignores their prestige threshold for it (targets, Affordable filter). They are not added to the
+  user's board: he still recruits them. Their recruit page reads "Following You" instead of "Transfer From".
+  The Commits tab lists them under "Wants to Follow" (after Lost, before Transferred Out) until they
+  sign with the user.
+
+## Interface cleanup and bug reports (2026-12-08)
+
+- **[Differs] One interface style**: the Modern style (`ModernStyle`, `UiMode`, the Original/Modern toggles
+  on the home screen and in Settings, the `uiMode` preference) is gone; the app is the original look only.
+- **[Differs] No About link** on the home screen (`AboutScreen` is still in the dev gallery).
+- **[Differs] Submit a Bug Report** (`ui/screens/bug_report_screen.dart`, `util/bug_report.dart`) replaces
+  Settings > Logs and the home screen's 🐞: the player writes what happened, Send posts it to a Discord
+  webhook (a message plus `bug-report.txt` = `AppLog.bugReport()`). The webhook comes from
+  `--dart-define=BUG_WEBHOOK=...` at build time (not in git); without one, or when sending fails, the report
+  is copied to the clipboard. The log file is still in Files (Campus Dynasty > logs).
+
+## Game Preview betting line (2026-12-08)
+
+- **[Differs] Betting Line card** replaces Score Prediction (`BettingLine` in `league/prediction.dart`):
+  sportsbook rows (away on top, "@ HOME" under it) with spread and total to the half point at -110, and
+  moneylines from the win chance plus a 4.5% book margin (to 5; to 50 past 1000; -10000..+5000); the
+  projected score is a line under it.
+- **[Differs] Win chance from the spread**: `winChance(margin)` = normal CDF at margin / 9.3 (`marginSd`,
+  fitted with `test_tools/line_calibration_probe_test.dart`). The original counted wins over 1000 noisy
+  games, which was overconfident (its 90-97% favourites won 83%); now every band matches the engine
+  (80-90% → 85%, 90-97% → 93%). The Win Prediction ring shows this chance.
+
+## NIT (2026-12-08, `app/lib/league/nit.dart`)
+
+- **[Differs] The NIT**: picked at selection (week 34, after the National Tournament's field), 32 schools
+  outside it - the two best by NET of each of the five most prestigious conferences, then the best of the
+  rest by NET (the real NIT's rules since 2025). Four brackets seeded 1-8 by an S-curve, named after their
+  1 seeds; round 1 is 1-8, 4-5, 2-7, 3-6. Played weeks 35-39 alongside the National Tournament; the better
+  seed hosts through the quarterfinals (real home court: `isNeutralSite` / engine `homeCourt` now apply in
+  the postseason only to these games), semifinals and championship are neutral. Universes under 200
+  schools (Lite) play 16 schools in four rounds.
+- The user's school is told by a Notification and can decline on the NIT screen until its first game (the
+  next school by NET takes the seed). NIT screen in the drawer; dashboard/schedule label "NIT First Round"
+  etc. with NIT seeds; a separate NIT section on the schedule.
+- NIT games are kept apart from the National Tournament everywhere: `tournamentRound` (history, prestige,
+  coach tournament record), the carousel's "in the tournament" protection, rivalry weights (an NIT loss to a
+  rival weighs like a conference tournament one; heat like a first-round meeting), First Four detection
+  (Lite), job-security wording ("knocked out of the NIT"). History rows gain `nit` (1-5 round, 6 champion;
+  "NIT Champions"); archived results flag NIT games (bit 14; overtimes now 6 bits).

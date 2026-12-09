@@ -1,4 +1,6 @@
-# Campus Dynasty (rebuild)
+# Hoops Dynasty
+
+A college basketball dynasty sim (formerly the Campus Dynasty rebuild).
 
 Flutter rebuild of Campus Dynasty 0.8.33 for Android and iOS, reconstructed from the AOT snapshot in
 `../target` with the tooling in `../scripts`.

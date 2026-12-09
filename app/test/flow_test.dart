@@ -1,6 +1,5 @@
 import 'package:campus_dynasty/main.dart';
 import 'package:campus_dynasty/ui/app_state.dart';
-import 'package:campus_dynasty/ui/style.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,12 +33,10 @@ void main() {
   test('preferences persist across launches', () async {
     SharedPreferences.setMockInitialValues({});
     final first = await AppState.load();
-    first.setMode(UiMode.modern);
     first.setDark(true);
     first.markTutorialSeen('newCoach');
     first.markTutorialSeen('dashboard');
     final second = await AppState.load();
-    expect(second.mode, UiMode.modern);
     expect(second.dark, isTrue);
     expect(second.tutorialSeen('newCoach'), isTrue);
     expect(second.tutorialSeen('dashboard'), isTrue);
@@ -48,15 +45,15 @@ void main() {
     expect((await AppState.load()).seenTutorials, isEmpty);
   });
 
-  for (final mode in UiMode.values) {
-    testWidgets('new game -> sim week -> box score (${mode.name})', (tester) async {
+  {
+    testWidgets('new game -> sim week -> box score', (tester) async {
       tester.view.physicalSize = const Size(1170, 2532);
       tester.view.devicePixelRatio = 3;
       addTearDown(tester.view.reset);
 
-      final state = AppState()..mode = mode;
+      final state = AppState();
       await tester.pumpWidget(CampusDynastyApp(state: state));
-      expect(find.text('Campus Dynasty'), findsOneWidget);
+      expect(find.text('Hoops Dynasty'), findsOneWidget);
 
       await tester.tap(find.text('New Game'));
       await waitFor(tester, find.text('Create Coach'));

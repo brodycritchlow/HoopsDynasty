@@ -99,7 +99,7 @@ class RecruitFilter {
     if (state.isNotEmpty && home != state) return false;
     final me = league.userSchool;
     if (pipeline && home != me.homeState && !me.pipelineStates.contains(home)) return false;
-    if (affordable && league.recruitPrestigeThreshold(r) > me.prestige) return false;
+    if (affordable && league.recruitPrestigeThreshold(r) > me.prestige && !league.isFollowing(r, me)) return false;
     if (nonCommitted && r.isCommitted) return false;
     return true;
   }
@@ -117,33 +117,51 @@ Future<RecruitFilter?> showRecruitFilter(BuildContext context, RecruitFilter cur
     builder: (ctx) => StatefulBuilder(
       builder: (ctx, setLocal) {
         final matching = league.recruits.where((r) => f.matches(league, r)).length;
-        Widget dropdown(String value, List<String> items, void Function(String) set, {double width = 72}) => SizedBox(
-          width: width,
-          child: DropdownButton<String>(
-            value: value,
-            isExpanded: true,
-            dropdownColor: style.frontColor,
-            style: style.plain(color: style.textColor, size: 17),
-            items: [for (final i in items) DropdownMenuItem(value: i, child: Text(i))],
-            onChanged: (v) => setLocal(() => set(v!)),
-          ),
-        );
+        // every control on the right sits in one fixed-width column so the dropdowns and checkboxes line up
+        const controlWidth = 76.0;
+        Widget dropdown(String value, List<String> items, void Function(String) set, {double width = controlWidth}) =>
+            SizedBox(
+              width: width,
+              child: DropdownButton<String>(
+                value: value,
+                isExpanded: true,
+                dropdownColor: style.frontColor,
+                style: style.plain(color: style.textColor, size: 17),
+                items: [for (final i in items) DropdownMenuItem(value: i, child: Text(i))],
+                onChanged: (v) => setLocal(() => set(v!)),
+              ),
+            );
         Widget row(String label, Widget trailing, {Widget? middle}) => Padding(
           padding: const EdgeInsets.symmetric(vertical: 4),
           child: Row(
             children: [
-              Flexible(
-                child: Text(label, style: style.plain(color: style.textColor, size: 17)),
+              // Expanded (not Flexible + Spacer, which left short labels' rows short) pins the control column right
+              Expanded(
+                child: Row(
+                  children: [
+                    Flexible(
+                      child: Text(label, style: style.plain(color: style.textColor, size: 17)),
+                    ),
+                    if (middle != null) ...[const SizedBox(width: 10), middle],
+                  ],
+                ),
               ),
-              if (middle != null) ...[const SizedBox(width: 10), middle],
-              const Spacer(),
-              trailing,
+              SizedBox(
+                width: controlWidth,
+                child: Align(alignment: Alignment.centerRight, child: trailing),
+              ),
             ],
           ),
         );
         Widget check(String label, bool v, void Function(bool) set) => row(
           label,
-          Checkbox(value: v, activeColor: OriginalStyle.cdPrimary, onChanged: (x) => setLocal(() => set(x ?? false))),
+          Checkbox(
+            value: v,
+            activeColor: OriginalStyle.cdPrimary,
+            materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            visualDensity: VisualDensity.compact,
+            onChanged: (x) => setLocal(() => set(x ?? false)),
+          ),
         );
         return AlertDialog(
           backgroundColor: style.frontColor,
@@ -161,7 +179,7 @@ Future<RecruitFilter?> showRecruitFilter(BuildContext context, RecruitFilter cur
                 row(
                   'Minimum',
                   dropdown(f.rating, _grades, (v) => f.rating = v),
-                  middle: dropdown(f.category, recruitRatingCategories, (v) => f.category = v, width: 76),
+                  middle: dropdown(f.category, recruitRatingCategories, (v) => f.category = v),
                 ),
                 row('State', dropdown(f.state, ['', ...states], (v) => f.state = v)),
                 check('Pipeline', f.pipeline, (v) => f.pipeline = v),

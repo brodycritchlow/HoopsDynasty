@@ -257,4 +257,58 @@ void main() {
     back = leagueFromSave(data, json);
     expect([for (final r in back.recruits) r.transferStars], [for (final r in l.recruits) r.transferStars]);
   });
+
+  test('players from the school the user left may follow him: told, keener on his school, still recruited', () {
+    final l = League.create(data, userSchoolId: 7, seed: 77);
+    while (l.canSimWeek) {
+      l.simWeek();
+    }
+    l
+      ..offseasonRecords()
+      ..offseasonCoaches()
+      ..finishCarousel();
+    // as if the user had just been hired away from the weakest program (acceptOffer sets this)
+    final old = ([...l.schools]..removeWhere((s) => s.id == l.userSchoolId))
+      ..sort((a, b) => a.prestige.compareTo(b.prestige));
+    final from = old.first;
+    final coached = {for (final p in l.rosters[from.id]!) p.id};
+    l.userFormerSchoolId = from.id;
+    l.offseasonPlayers(interactive: true);
+    expect(l.userFormerSchoolId, -1);
+    expect(l.coachFollowers, isNotEmpty);
+    final followers = l.recruits.where((r) => l.coachFollowers.contains(r.id)).toList();
+    expect(followers, hasLength(l.coachFollowers.length));
+    final me = l.userSchool;
+    for (final r in followers) {
+      expect(r.transferFrom, from.id);
+      expect(coached, contains(r.transferPlayer));
+      expect(r.isCommitted, isFalse);
+      expect(l.isFollowing(r, me), isTrue);
+      expect(l.isFollowing(r, from), isFalse);
+      expect(l.news.any((n) => n.story.contains('${r.name} entered the transfer portal from ${from.school}')), isTrue);
+      // keener on the user's school than he would be otherwise
+      final keen = l.recruitInterestInSchool(r, me);
+      l.coachFollowers.remove(r.id);
+      expect(keen, greaterThan(l.recruitInterestInSchool(r, me)));
+      l.coachFollowers.add(r.id);
+    }
+    // not on the user's board automatically: he still has to be recruited
+    l.startRecruiting();
+    for (final r in followers) {
+      expect(l.target(r, me.id)?.quota ?? 0, 0);
+    }
+    final back = leagueFromSave(data, jsonDecode(jsonEncode(leagueToSave(l))) as Map<String, dynamic>);
+    expect(back.coachFollowers, l.coachFollowers);
+  });
+
+  test('a follow chance: more for a step up and for starters, 3..30', () {
+    final l = toRetention();
+    final weakest = ([...l.schools]..sort((a, b) => a.prestige.compareTo(b.prestige))).first;
+    final p = l.rosters[weakest.id]!.first;
+    final stepUp = l.followChance(p, weakest);
+    expect(stepUp, inInclusiveRange(3, 30));
+    final best = ([...l.schools]..sort((a, b) => b.prestige.compareTo(a.prestige))).first;
+    final q = l.rosters[best.id]!.first;
+    expect(l.followChance(q, best), lessThanOrEqualTo(stepUp + 5));
+  });
 }

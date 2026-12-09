@@ -98,6 +98,146 @@ class _CarouselScreenState extends State<CarouselScreen> {
     setState(() {});
   }
 
+  /// The job next to the user's school (not in the original): the program, money, roster and history side
+  /// by side, the better side of each row highlighted, with the user's chance and Apply. A fired coach
+  /// sees the job alone.
+  Future<void> _compare(School job, {required int? chance, required int nilFund, required int myNil}) async {
+    final league = context.app.league!;
+    final style = context.style;
+    final week = league.carousel!;
+    final mine = week.userFired ? null : league.userSchool;
+    final canApply = chance != null && !week.applied.contains(job.id);
+
+    // the best eight players who aren't seniors (the seniors are leaving)
+    double returning(School s) {
+      final r = league.rosters[s.id]!.where((p) => p.gradeid < 4).map((p) => p.overall).toList()
+        ..sort((a, b) => b.compareTo(a));
+      final top = r.take(8).toList();
+      return top.isEmpty ? 0 : top.reduce((a, b) => a + b) / top.length;
+    }
+
+    int bids(School s) => league.historyOf(s.id).reversed.take(5).where((h) => h.round > 0).length;
+
+    // (label, current, job, which is better: 1 higher, -1 lower, 0 neither)
+    final rows = <(String, String, String, int)>[];
+    void add(String label, num? a, num b, {int better = 1, String Function(num)? show}) {
+      String f(num v) => show?.call(v) ?? (v is double ? v.toStringAsFixed(1) : '$v');
+      rows.add((label, a == null ? '-' : f(a), f(b), a == null || a == b ? 0 : ((b > a) == (better > 0) ? 1 : -1)));
+    }
+
+    rows.add(('Record', mine?.record ?? '-', job.record, 0));
+    add('NET Rank', mine?.nationalRanking, job.nationalRanking, better: -1);
+    add('Prestige', mine?.prestige, job.prestige);
+    add('Program Rating', mine == null ? null : league.programRating(mine), league.programRating(job));
+    rows.add(('Conference', mine?.conference ?? '-', job.conference, 0));
+    add('Conf. Prestige', mine == null ? null : league.conferencePrestige(mine), league.conferencePrestige(job));
+    add('NIL Fund', mine == null ? null : myNil, nilFund, show: (v) => nilMoney(math.max(0, v.toInt())));
+    add('Returning Talent', mine == null ? null : returning(mine), returning(job));
+    add('Tourney Bids (5 yrs)', mine == null ? null : bids(mine), bids(job));
+    add('Final Fours', mine?.finalFours, job.finalFours);
+    add('National Titles', mine?.nationalTitles, job.nationalTitles);
+
+    final up = Colors.green.shade600, down = style.greyText;
+    Widget head(School? s, String caption) => Expanded(
+      child: Column(
+        children: [
+          if (s != null) SchoolAvatar(s, size: 48) else const SizedBox(height: 48),
+          const SizedBox(height: 6),
+          Text(s?.school ?? 'No School', textAlign: TextAlign.center, style: style.bold(size: 16)),
+          Text(caption, style: style.plain(size: 13)),
+        ],
+      ),
+    );
+    final apply = await showModalBottomSheet<bool>(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: style.backColor,
+      shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(12))),
+      builder: (ctx) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 16, 8, 8),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  head(mine, 'Your School'),
+                  Text('vs.', style: style.plain(size: 16)),
+                  head(job, 'Open Job'),
+                ],
+              ),
+              const SizedBox(height: 8),
+              style.section(
+                padding: const EdgeInsets.symmetric(vertical: 6),
+                children: [
+                  for (final (label, a, b, better) in rows)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              a,
+                              style: better < 0
+                                  ? style.bold(size: 15, color: up)
+                                  : style.plain(color: style.textColor, size: 15),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              label,
+                              textAlign: TextAlign.center,
+                              style: style.plain(color: down, size: 13),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              b,
+                              textAlign: TextAlign.right,
+                              style: better > 0
+                                  ? style.bold(size: 15, color: up)
+                                  : style.plain(color: style.textColor, size: 15),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextButton(
+                      onPressed: () {
+                        Navigator.of(ctx).pop(false);
+                        openSchool(context, job);
+                      },
+                      child: Text('View School', style: style.plain(size: 16)),
+                    ),
+                  ),
+                  if (canApply)
+                    Expanded(
+                      child: FilledButton(
+                        style: FilledButton.styleFrom(
+                          backgroundColor: OriginalStyle.cdSecondary,
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                        onPressed: () => Navigator.of(ctx).pop(true),
+                        child: Text('Apply · $chance%', style: style.bold(size: 16, color: Colors.white)),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (apply == true && mounted) await _apply(job);
+  }
+
   /// A fired coach who has been turned down everywhere takes the lowest open job (not in the original,
   /// which leaves the coach unemployed; see docs/open_issues.md).
   void _fallbackIfStuck() {
@@ -146,7 +286,6 @@ class _CarouselScreenState extends State<CarouselScreen> {
     final style = context.style;
     final league = app.league!;
     final week = league.carousel;
-    final original = style.mode == UiMode.original;
 
     // each school's NIL fund for the coming recruiting class: granted from these same figures when
     // recruiting opens (league/nil.dart grantNilFunds)
@@ -204,7 +343,15 @@ class _CarouselScreenState extends State<CarouselScreen> {
             ],
           ),
         ),
-        onTap: mine || refused || chance == null ? () => openSchool(context, s) : () => _apply(s),
+        // a job: the comparison with the user's school (Apply from there); the user's own school: its page
+        onTap: mine
+            ? () => openSchool(context, s)
+            : () => _compare(
+                s,
+                chance: refused ? null : chance,
+                nilFund: nil(id),
+                myNil: week.userFired ? 0 : nil(league.userSchoolId),
+              ),
         onLongPress: () => openSchool(context, s),
       );
     }
@@ -269,11 +416,11 @@ class _CarouselScreenState extends State<CarouselScreen> {
           floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
           floatingActionButton: FloatingActionButton.extended(
             heroTag: null,
-            backgroundColor: original ? OriginalStyle.cdSecondary : null,
-            foregroundColor: original ? Colors.white : null,
+            backgroundColor: OriginalStyle.cdSecondary,
+            foregroundColor: Colors.white,
             onPressed: _continue,
             icon: const Icon(Icons.arrow_forward),
-            label: Text('Continue', style: style.bold(size: 18, color: original ? Colors.white : null)),
+            label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
           ),
         ),
       ),

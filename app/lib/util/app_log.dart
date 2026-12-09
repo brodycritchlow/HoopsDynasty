@@ -107,7 +107,7 @@ class AppLog {
   /// warnings count, then the last [tail] entries.
   String bugReport({int tail = 400}) {
     final b = StringBuffer()
-      ..writeln('Campus Dynasty $appVersion (${kReleaseMode ? 'release' : 'debug'})')
+      ..writeln('Hoops Dynasty $appVersion (${kReleaseMode ? 'release' : 'debug'})')
       ..writeln('Device: ${_platform()}');
     try {
       final state = describeState?.call();

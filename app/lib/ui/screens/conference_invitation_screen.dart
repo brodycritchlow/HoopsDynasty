@@ -106,7 +106,6 @@ class _ConferenceInvitationScreenState extends State<ConferenceInvitationScreen>
     if (inv == null) return const SizedBox.shrink();
     final me = league.userSchool;
     final home = league.conferences.where((c) => c.name == me.conference).firstOrNull;
-    final original = style.mode == UiMode.original;
     final ring = schoolColorSensitive(me, dark: style.dark);
 
     Widget offer(InvitationOffer o) {
@@ -196,14 +195,11 @@ class _ConferenceInvitationScreenState extends State<ConferenceInvitationScreen>
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: FloatingActionButton.extended(
           heroTag: null,
-          backgroundColor: original ? OriginalStyle.cdSecondary : null,
-          foregroundColor: original ? Colors.white : null,
+          backgroundColor: OriginalStyle.cdSecondary,
+          foregroundColor: Colors.white,
           onPressed: () => _answer(null),
           icon: const Icon(Icons.arrow_forward),
-          label: Text(
-            'Stay in the ${me.conference}',
-            style: style.bold(size: 18, color: original ? Colors.white : null),
-          ),
+          label: Text('Stay in the ${me.conference}', style: style.bold(size: 18, color: Colors.white)),
         ),
       ),
     );

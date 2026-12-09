@@ -5,6 +5,7 @@ import 'statistics_screen.dart';
 import 'history_screen.dart';
 import 'awards_screen.dart';
 import '../../league/league.dart';
+import '../../league/nit.dart';
 import '../../league/midseason.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -93,7 +94,11 @@ class _ShellState extends State<Shell> {
       final title = firstFour && !all
           ? 'Simulating First Four...'
           : league.inNationalTournament
-          ? (all ? 'Simulating National Tournament...' : 'Simulating National Tournament Game...')
+          ? (all
+                ? 'Simulating National Tournament...'
+                : (league.nitGameLabel(league.userSchoolId, week) != null
+                      ? 'Simulating NIT Game...'
+                      : 'Simulating National Tournament Game...'))
           : league.inConferenceTournament
           ? (all ? 'Simulating Conference Tournament...' : 'Simulating Conference Tournament Game...')
           : 'Simulating Game...';
@@ -120,7 +125,6 @@ class _ShellState extends State<Shell> {
     final app = context.app;
     final style = context.style;
     final league = app.league!;
-    final original = style.mode == UiMode.original;
 
     final drawer = Drawer(
       elevation: 16,
@@ -141,6 +145,7 @@ class _ShellState extends State<Shell> {
               _navItem(Icons.account_tree, 'Conference Tournament', () => _push(const ConferenceTournamentScreen())),
             if (league.userWeek > conferenceChampionshipWeek)
               _navItem(Icons.emoji_events, 'National Tournament', () => _push(const NationalTournamentScreen())),
+            if (league.nit.isNotEmpty) _navItem(Icons.emoji_events_outlined, 'NIT', () => _push(const NitScreen())),
             if (league.events.isNotEmpty && league.userWeek <= nationalChampionshipWeek + 1)
               _navItem(
                 Icons.account_tree_outlined,
@@ -176,52 +181,38 @@ class _ShellState extends State<Shell> {
       children: const [RosterTab(), ScheduleTab(), DashboardTab(), NewsTab(), SearchTab()],
     );
 
-    final Widget nav = original
-        ? BottomNavigationBar(
-            type: BottomNavigationBarType.shifting,
-            currentIndex: _index,
-            elevation: 6,
-            selectedItemColor: OriginalStyle.cdPrimary,
-            unselectedItemColor: OriginalStyle.cdPrimary.withValues(alpha: 0.5),
-            selectedLabelStyle: style.plain(color: OriginalStyle.cdPrimary, size: 14),
-            onTap: _go,
-            items: [
-              for (final t in _tabs)
-                BottomNavigationBarItem(icon: Icon(t.$2), label: t.$1, backgroundColor: style.frontColor),
-            ],
-          )
-        : NavigationBar(
-            selectedIndex: _index,
-            onDestinationSelected: _go,
-            destinations: [for (final t in _tabs) NavigationDestination(icon: Icon(t.$2), label: t.$1)],
-          );
+    final Widget nav = BottomNavigationBar(
+      type: BottomNavigationBarType.shifting,
+      currentIndex: _index,
+      elevation: 6,
+      selectedItemColor: OriginalStyle.cdPrimary,
+      unselectedItemColor: OriginalStyle.cdPrimary.withValues(alpha: 0.5),
+      selectedLabelStyle: style.plain(color: OriginalStyle.cdPrimary, size: 14),
+      onTap: _go,
+      items: [
+        for (final t in _tabs)
+          BottomNavigationBarItem(icon: Icon(t.$2), label: t.$1, backgroundColor: style.frontColor),
+      ],
+    );
 
     Widget? fabs;
     if (league.canSimWeek) {
       Widget fab(String label, IconData icon, String tip, VoidCallback onPressed) => FloatingActionButton.extended(
         heroTag: null,
         tooltip: tip,
-        backgroundColor: original ? OriginalStyle.cdPrimary : null,
-        foregroundColor: original ? Colors.white : null,
+        backgroundColor: OriginalStyle.cdPrimary,
+        foregroundColor: Colors.white,
         onPressed: _busy ? null : onPressed,
         icon: _busy
             ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2))
             : Icon(icon),
-        label: Text(
-          label,
-          style: style.bold(size: 18, color: original ? Colors.white : null).copyWith(letterSpacing: 1.1),
-        ),
+        label: Text(label, style: style.bold(size: 18, color: Colors.white).copyWith(letterSpacing: 1.1)),
       );
       // Sim Game with a menu (not in the original, whose Sim Season / Sim Regular Season were in Settings):
       // tap for one week, the arrow for the rest of the regular season or the whole season
       Widget simSplit({String label = 'Sim Game', String tip = 'Simulate Next Game'}) {
-        final theme = Theme.of(context);
-        final bg = original
-            ? OriginalStyle.cdPrimary
-            : (theme.floatingActionButtonTheme.backgroundColor ?? theme.colorScheme.primaryContainer);
-        final fg = original
-            ? Colors.white
-            : (theme.floatingActionButtonTheme.foregroundColor ?? theme.colorScheme.onPrimaryContainer);
+        const bg = OriginalStyle.cdPrimary;
+        const fg = Colors.white;
         // the menu's stops (not in the original): the user's mid-season tournament (to it / through it),
         // conference play, the rest of the regular season, the whole season
         final event = league.eventOf(league.userSchoolId);
@@ -346,11 +337,11 @@ class _ShellState extends State<Shell> {
       // week > 40: Continue into the offseason
       fabs = FloatingActionButton.extended(
         heroTag: null,
-        backgroundColor: original ? OriginalStyle.cdPrimary : null,
-        foregroundColor: original ? Colors.white : null,
+        backgroundColor: OriginalStyle.cdPrimary,
+        foregroundColor: Colors.white,
         onPressed: () => continueOffseason(context),
         icon: const Icon(Icons.arrow_forward),
-        label: Text('Continue', style: style.bold(size: 18, color: original ? Colors.white : null)),
+        label: Text('Continue', style: style.bold(size: 18, color: Colors.white)),
       );
     }
 

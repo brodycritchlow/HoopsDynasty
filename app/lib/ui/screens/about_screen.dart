@@ -30,7 +30,7 @@ class AboutScreen extends StatelessWidget {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: Text(
-                  'Campus Dynasty is a realistic college basketball simulation game inspired by fans everywhere.',
+                  'Hoops Dynasty is a realistic college basketball simulation game inspired by fans everywhere.',
                   style: style.plain(color: style.textColor, size: 16),
                 ),
               ),

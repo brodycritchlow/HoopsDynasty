@@ -34,7 +34,9 @@ void main() {
     for (final announced in waves.keys.toList()..sort()) {
       final moves = waves[announced]!;
       final effective = moves.first.effective;
-      out('  announced ${year(announced)}, effective ${year(effective)}${moves.every((r) => r.done) ? '' : ' (PENDING)'}');
+      out(
+        '  announced ${year(announced)}, effective ${year(effective)}${moves.every((r) => r.done) ? '' : ' (PENDING)'}',
+      );
       for (final r in moves) {
         final s = l.schoolById[r.school]!;
         final up = (confByName[r.to]?.prestige ?? 0) > (confByName[r.from]?.prestige ?? 0);
@@ -71,7 +73,9 @@ void main() {
     if (invitation != null) {
       out('  INVITED (answer on the Conference Invitation page):');
       for (final o in invitation.offers) {
-        out('    ${o.conference} (${confByName[o.conference]?.prestige}), ${l.schoolById[o.outgoing]!.school} would swap out');
+        out(
+          '    ${o.conference} (${confByName[o.conference]?.prestige}), ${l.schoolById[o.outgoing]!.school} would swap out',
+        );
       }
     }
     final mine = l.pendingMove(me.id);
@@ -104,7 +108,9 @@ void main() {
       } else {
         for (final c in ups) {
           final ok = me.prestige >= c.prestige;
-          out('  ${ok ? '✓' : '✗'} ${c.name} (${c.prestige}): ${ok ? 'prestige high enough' : 'need prestige ${c.prestige}'}');
+          out(
+            '  ${ok ? '✓' : '✗'} ${c.name} (${c.prestige}): ${ok ? 'prestige high enough' : 'need prestige ${c.prestige}'}',
+          );
         }
       }
     }
@@ -119,13 +125,16 @@ void main() {
     out('CONFERENCES (prestige)');
     for (final c in l.conferences.toList()..sort((a, b) => b.prestige.compareTo(a.prestige))) {
       final members = l.schools.where((s) => s.conference == c.name).length;
-      out('  ${c.prestige.toString().padLeft(3)}  ${c.name}${c.name == me.conference ? '  ← you' : ''} ($members schools)');
+      out(
+        '  ${c.prestige.toString().padLeft(3)}  ${c.name}${c.name == me.conference ? '  ← you' : ''} ($members schools)',
+      );
     }
     out();
 
     out('${me.conference.toUpperCase()} MEMBERS (prestige)');
-    for (final s in l.schools.where((s) => s.conference == me.conference).toList()
-      ..sort((a, b) => b.prestige.compareTo(a.prestige))) {
+    for (final s
+        in l.schools.where((s) => s.conference == me.conference).toList()
+          ..sort((a, b) => b.prestige.compareTo(a.prestige))) {
       out('  ${s.prestige.toString().padLeft(3)}  ${s.school}${s.id == me.id ? '  ← you' : ''}');
     }
   }, skip: directory.isEmpty ? 'Run scripts/realignment_report.py (or pass --dart-define=SAVE_BACKUP=<Documents dir>)' : false);

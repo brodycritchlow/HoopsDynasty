@@ -2,6 +2,7 @@ import '../create/program_type.dart';
 import '../create/schedule_create.dart';
 import '../model/school.dart';
 import 'league.dart';
+import 'nit.dart';
 
 /// A mid-season tournament (not in the original): an 8-school bracket on neutral courts in weeks 5-7,
 /// like the real November events. Winners play winners and losers play losers, so every school plays
@@ -115,7 +116,8 @@ extension MidseasonEvents on League {
 
   /// Played on a neutral court: postseason games, mid-season event games and showcases.
   bool isNeutralSite(int week, int home, int away) {
-    if (week > regularSeasonFinaleWeek) return true;
+    // the postseason is on neutral floors, except the NIT's early rounds at the better seed's gym
+    if (week > regularSeasonFinaleWeek) return !isNitHomeGame(week, home, away);
     if (neutralSiteKeys.contains(siteKey(week, home, away))) return true;
     if (!isEventWeek(week)) return false;
     final e = eventOf(home);

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-import 'logs_screen.dart';
+import 'bug_report_screen.dart';
 
 import '../../news/news_ai.dart';
 import '../app_state.dart';
@@ -17,7 +17,6 @@ class SettingsScreen extends StatelessWidget {
     final style = context.style;
     final app = context.app;
     final league = app.league;
-    final original = style.mode == UiMode.original;
 
     Widget title(String text) => Padding(
       padding: const EdgeInsets.fromLTRB(16, 24, 16, 12),
@@ -64,17 +63,6 @@ class SettingsScreen extends StatelessWidget {
 
     final rebuildPart = <Widget>[
       title('App Settings'),
-      Padding(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
-        child: SegmentedButton<UiMode>(
-          segments: const [
-            ButtonSegment(value: UiMode.original, label: Text('Original'), icon: Icon(Icons.history)),
-            ButtonSegment(value: UiMode.modern, label: Text('Modern'), icon: Icon(Icons.auto_awesome)),
-          ],
-          selected: {app.mode},
-          onSelectionChanged: (s) => app.setMode(s.first),
-        ),
-      ),
       SwitchListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 24, vertical: 2),
         title: Text('Enhanced News', style: style.bold(size: 19)),
@@ -92,10 +80,10 @@ class SettingsScreen extends StatelessWidget {
       ),
       ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
-        title: Text('Logs', style: style.bold(size: 19)),
-        subtitle: Text('Errors and recent actions, to copy and send', style: style.plain(size: 16)),
+        title: Text('Submit a Bug Report', style: style.bold(size: 19)),
+        subtitle: Text('Tell us what went wrong', style: style.plain(size: 16)),
         trailing: const Icon(Icons.chevron_right),
-        onTap: () => openLogs(context),
+        onTap: () => openBugReport(context),
       ),
       ListTile(
         contentPadding: const EdgeInsets.symmetric(horizontal: 24),
@@ -119,22 +107,12 @@ class SettingsScreen extends StatelessWidget {
       ),
     ];
 
-    if (original) {
-      return ListView(
-        children: [
-          ...originalPart,
-          const SizedBox(height: 12),
-          Divider(indent: 12, endIndent: 12, color: style.greyText.withValues(alpha: 0.5)),
-          ...rebuildPart,
-        ],
-      );
-    }
-    // Modern: the same settings in cards
     return ListView(
-      padding: const EdgeInsets.only(bottom: 16),
       children: [
-        style.section(children: originalPart),
-        style.section(children: rebuildPart),
+        ...originalPart,
+        const SizedBox(height: 12),
+        Divider(indent: 12, endIndent: 12, color: style.greyText.withValues(alpha: 0.5)),
+        ...rebuildPart,
       ],
     );
   }

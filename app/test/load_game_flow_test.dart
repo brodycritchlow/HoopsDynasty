@@ -62,6 +62,7 @@ void main() {
     await tester.runAsync(() => state.closeLeague());
     await tester.pump();
     expect(find.text('New Game'), findsOneWidget);
+    expect(find.text('About Hoops Dynasty'), findsNothing); // the About link is gone from the home screen
     await tester.tap(find.text('Load Game'));
     await waitFor(tester, find.textContaining('Week 5 - 2019'));
 

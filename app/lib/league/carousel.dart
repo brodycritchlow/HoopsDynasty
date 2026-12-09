@@ -157,18 +157,25 @@ extension Carousel on League {
       userSeason,
     };
     for (final g in resultsOf(s.id, seasons: seasons)) {
-      if (rivals.contains(g.opponentOf(s.id))) yield (g.wonBy(s.id), g.week);
+      // an NIT game weighs like a conference tournament game, not a National Tournament one
+      if (rivals.contains(g.opponentOf(s.id))) yield (g.wonBy(s.id), g.nit ? regularSeasonFinaleWeek + 1 : g.week);
     }
   }
 
-  /// This season's postseason game [s] lost to a rival, if any: (rival, 'Conference' or 'National').
+  /// This season's postseason game [s] lost to a rival, if any: (rival, 'National Tournament',
+  /// '`conference` Tournament' or 'NIT').
   (School, String)? rivalElimination(School s) {
     final rivals = {s.conferenceRival, s.nationalRival}..removeWhere((id) => id < 0 || id == s.id);
     for (final g in resultsOf(s.id, seasons: {userSeason})) {
       if (g.week <= regularSeasonFinaleWeek || g.wonBy(s.id)) continue;
       final opp = g.opponentOf(s.id);
       if (!rivals.contains(opp)) continue;
-      return (schoolById[opp]!, g.week > conferenceChampionshipWeek ? 'National' : conferenceIn(s.id, userSeason));
+      final event = g.nit
+          ? 'NIT'
+          : g.week > conferenceChampionshipWeek
+          ? 'National Tournament'
+          : '${conferenceIn(s.id, userSeason)} Tournament';
+      return (schoolById[opp]!, event);
     }
     return null;
   }
@@ -209,7 +216,7 @@ extension Carousel on League {
       );
     }
     final out = rivalElimination(s);
-    if (out != null) reasons.add('Knocked out of the ${out.$2} Tournament by ${out.$1.school}');
+    if (out != null) reasons.add('Knocked out of the ${out.$2} by ${out.$1.school}');
     final rating = coachFireRating(c);
     final games = s.ssnw + s.ssnl;
     if (games > 0) {
@@ -251,7 +258,11 @@ extension Carousel on League {
     return (v - 100 * (c.hotseat ? 1 : 0)) ~/ 1;
   }
 
-  bool _inTournament(int school) => scheduledGame(school, conferenceChampionshipWeek + 1) != null;
+  /// In the National Tournament (First Four included; the NIT doesn't count).
+  bool _inTournament(int school) =>
+      firstFourOf(school) != null ||
+      (nationalTournament.isNotEmpty &&
+          nationalTournament.first.any((m) => m.home.id == school || m.away.id == school));
 
   /// coachFired.
   bool coachFired(Coach c) {
@@ -506,6 +517,8 @@ extension Carousel on League {
     if (old != null) week.vacancies.add(old.id);
     week.fired.remove(me.id);
     week.userFired = false;
+    // hired away (not fired): some of his players there may want to follow him (startRetention)
+    userFormerSchoolId = old?.id ?? -1;
     _move(me, target);
     userSchoolId = id;
     week.offer = null;
@@ -573,7 +586,7 @@ extension Carousel on League {
       if (out != null) {
         _news(
           "You're on the hot seat at ${school.school}: boosters haven't forgotten losing to ${out.$1.school} "
-          'in the ${out.$2} Tournament.',
+          'in the ${out.$2}.',
           me.id,
         );
       } else if (coachLosingRivalry(me)) {

@@ -15,6 +15,7 @@ import 'history.dart';
 import 'archive.dart';
 import 'selection.dart';
 import 'league.dart';
+import 'nit.dart';
 import 'midseason.dart';
 import 'nil.dart';
 import 'transfers.dart';
@@ -39,7 +40,8 @@ extension Offseason on League {
 
   /// National tournament finish for [s]: 0 none, 1-6 the round of its last game, 7 champion.
   int tournamentRound(School s) {
-    final last = lastGame(s.id);
+    // the NIT's games are not the National Tournament's
+    final last = seasonGames(s.id).where((g) => !isNitGame(g)).lastOrNull;
     if (last == null) return 0;
     final r = last.week - conferenceChampionshipWeek;
     if (r < 0) return 0;
@@ -147,6 +149,7 @@ extension Offseason on League {
           prestigeBefore: before,
           prestigeAfter: s.prestige,
           firstFour: firstFourResult(s),
+          nit: nitResult(s),
         ),
       );
     }
@@ -607,6 +610,10 @@ extension Offseason on League {
       for (final g in thisSeasonGames)
         if (isFirstFourGame(g)) g,
     };
+    final nitGamesPlayed = {
+      for (final g in thisSeasonGames)
+        if (isNitGame(g)) g,
+    };
     final factory = LeagueFactory(data, rng);
     for (final s in schools) {
       final roster = rosters[s.id]!;
@@ -650,6 +657,8 @@ extension Offseason on League {
     nationalTournament.clear();
     firstFour.clear();
     firstFourPlayed = true;
+    nit.clear();
+    nitSeeds.clear();
 
     // rankings for the new season (week counts as 1 in schoolRating from week 42 on)
     final idx = SeasonIndex(this);
@@ -684,7 +693,7 @@ extension Offseason on League {
     userSeason++;
     userWeek = 1;
     // the finished season leaves memory for the archive (written by the next save)
-    sealSeasonsThrough(userSeason - 1, firstFour: firstFour);
+    sealSeasonsThrough(userSeason - 1, firstFour: firstFour, nit: nitGamesPlayed);
   }
 
   /// Whether [resetLineup] would move anyone: a player out of his position's slot (after a position

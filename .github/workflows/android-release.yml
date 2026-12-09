@@ -74,7 +74,7 @@ jobs:
         id: apk
         run: |
           version=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
-          name="campus-dynasty-$version-build${{ github.run_number }}.apk"
+          name="hoops-dynasty-$version-build${{ github.run_number }}.apk"
           cp build/app/outputs/flutter-apk/app-release.apk "$name"
           echo "version=$version" >> "$GITHUB_OUTPUT"
           echo "path=app/$name" >> "$GITHUB_OUTPUT"
@@ -82,7 +82,7 @@ jobs:
       - uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.apk.outputs.version }}-build${{ github.run_number }}
-          name: Campus Dynasty ${{ steps.apk.outputs.version }} (build ${{ github.run_number }})
+          name: Hoops Dynasty ${{ steps.apk.outputs.version }} (build ${{ github.run_number }})
           target_commitish: ${{ github.sha }}
           prerelease: ${{ github.ref_name != 'main' }}
           generate_release_notes: true

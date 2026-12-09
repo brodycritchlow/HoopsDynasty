@@ -33,14 +33,13 @@ Widget _header(BuildContext context, List<(String, String)> cells) {
 
 Widget _fab(BuildContext context, String label, VoidCallback onPressed) {
   final style = context.style;
-  final original = style.mode == UiMode.original;
   return FloatingActionButton.extended(
     heroTag: null,
-    backgroundColor: original ? OriginalStyle.cdSecondary : null,
-    foregroundColor: original ? Colors.white : null,
+    backgroundColor: OriginalStyle.cdSecondary,
+    foregroundColor: Colors.white,
     onPressed: onPressed,
     icon: const Icon(Icons.arrow_forward),
-    label: Text(label, style: style.bold(size: 18, color: original ? Colors.white : null)),
+    label: Text(label, style: style.bold(size: 18, color: Colors.white)),
   );
 }
 

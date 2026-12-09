@@ -16,6 +16,7 @@ import '../model/recruit.dart';
 import 'carousel.dart';
 import 'history.dart';
 import 'nil.dart';
+import 'nit.dart';
 import 'recruiting.dart';
 import 'selection.dart';
 import 'transfers.dart';
@@ -249,6 +250,14 @@ class League {
   /// recruiting screen's Portal tab.
   final List<int> userTransfersOut = [];
 
+  /// The school the user just left for another job (-1 otherwise): at the next retention some of its
+  /// players enter the portal wanting to follow him. Saved.
+  int userFormerSchoolId = -1;
+
+  /// Transfer recruits (recruit ids) who want to follow the user from his old school: more interested
+  /// in his school, but still recruited like anyone. Cleared at the next retention. Saved.
+  final Set<int> coachFollowers = {};
+
   /// Retention finished and the user hasn't seen who left yet (the summary dialog shows on the
   /// recruiting screen, so an app killed in between still shows it). Saved.
   bool transferSummaryPending = false;
@@ -434,6 +443,11 @@ class League {
   final List<Matchup> firstFour = [];
   bool firstFourPlayed = true;
 
+  /// This season's NIT (league/nit.dart; not in the original): one list of games per round, round 1 in
+  /// week 35, winners of neighbouring games meeting next; and each school's seed in its bracket.
+  final List<List<Matchup>> nit = [];
+  final Map<int, int> nitSeeds = {};
+
   /// Week 35 with the First Four still to play.
   bool get firstFourPending => !firstFourPlayed && userWeek == conferenceChampionshipWeek + 1;
 
@@ -471,8 +485,9 @@ class League {
     if (week > conferenceChampionshipWeek && week <= nationalChampionshipWeek) {
       final round = week - conferenceChampionshipWeek;
       final games = nationalTournament.length >= round ? nationalTournament[round - 1] : const <Matchup>[];
-      // the First Four (still to play) comes first; a school in it finds that game before the bracket slot
-      return round == 1 && !firstFourPlayed ? [...firstFour, ...games] : games;
+      // the First Four (still to play) comes first; a school in it finds that game before the bracket slot;
+      // the NIT is played alongside
+      return [if (round == 1 && !firstFourPlayed) ...firstFour, ...games, ...nitGames(week)];
     }
     return const [];
   }
@@ -703,8 +718,11 @@ class League {
     } else if (userWeek == conferenceChampionshipWeek) {
       _crownConferenceChampions();
       _buildNationalTournament();
+      buildNit();
       awardsUpdate();
-    } else if (national && userWeek < nationalChampionshipWeek) {
+    }
+    if (isNitWeek(userWeek)) advanceNit(userWeek);
+    if (national && userWeek < nationalChampionshipWeek) {
       _advanceNationalTournament();
     } else if (userWeek == nationalChampionshipWeek) {
       _crownNationalChampion();

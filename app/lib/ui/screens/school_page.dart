@@ -204,7 +204,7 @@ class _Overview extends StatelessWidget {
 
     Widget card(String? title, List<Widget> children) => Card(
       color: style.frontColor,
-      elevation: style.mode == UiMode.original ? 6 : 0,
+      elevation: 6,
       margin: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(10)),
       child: Padding(

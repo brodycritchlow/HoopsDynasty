@@ -28,25 +28,23 @@ class PlayerScreen extends StatelessWidget {
           title: player.name,
           school: school,
           actions: [
-            IconButton(
-              tooltip: 'Edit Player',
-              icon: const Icon(Icons.edit),
-              onPressed: () async {
-                await editPlayer(context, player);
-                if (context.mounted) (context as Element).markNeedsBuild();
-              },
-            ),
+            // only the user's own players can be edited
+            if (school.id == context.app.league?.userSchool.id)
+              IconButton(
+                tooltip: 'Edit Player',
+                icon: const Icon(Icons.edit),
+                onPressed: () async {
+                  await editPlayer(context, player);
+                  if (context.mounted) (context as Element).markNeedsBuild();
+                },
+              ),
           ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
-            labelColor: style.mode == UiMode.original ? contrastOn(schoolPrimary(school)) : null,
-            unselectedLabelColor: style.mode == UiMode.original
-                ? contrastOn(schoolPrimary(school)).withValues(alpha: 0.7)
-                : null,
-            indicatorColor: style.mode == UiMode.original
-                ? contrastOn(schoolPrimary(school))
-                : schoolColorSensitive(school, dark: style.dark),
+            labelColor: contrastOn(schoolPrimary(school)),
+            unselectedLabelColor: contrastOn(schoolPrimary(school)).withValues(alpha: 0.7),
+            indicatorColor: contrastOn(schoolPrimary(school)),
             labelStyle: style.bold(size: 15),
             unselectedLabelStyle: style.plain(size: 15),
             tabs: const [
@@ -176,10 +174,10 @@ class _Ratings extends StatelessWidget {
           SizedBox(width: 130, child: Text(label, style: style.plain(size: 14))),
           Expanded(
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(style.mode == UiMode.original ? 0 : 4),
+              borderRadius: BorderRadius.circular(0),
               child: LinearProgressIndicator(
                 value: ((v - 40) / 59).clamp(0, 1).toDouble(),
-                minHeight: style.mode == UiMode.original ? 4 : 8,
+                minHeight: 4,
                 color: accent,
                 backgroundColor: accent.withValues(alpha: 0.18),
               ),

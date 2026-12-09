@@ -5,6 +5,7 @@ import 'game_preview_screen.dart';
 import '../../create/schedule_create.dart';
 import '../../league/league.dart';
 import '../../league/midseason.dart';
+import '../../league/nit.dart';
 import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
@@ -23,6 +24,7 @@ class _Bracket {
     required this.seedOf,
     this.order,
     this.futureGames,
+    this.header,
   });
   final String title;
   final List<String> tabs;
@@ -35,6 +37,9 @@ class _Bracket {
 
   /// Placeholder games in a round not set yet (default: halving each round, as in a knockout bracket).
   final int Function(int round)? futureGames;
+
+  /// Shown above round 1's games (the NIT's invitation card).
+  final Widget? header;
 
   /// Tabs before round 1 (the national tournament's First Four).
   List<(String, Widget)> preTabs = const [];
@@ -81,6 +86,7 @@ Widget _bracketScaffold(BuildContext context, _Bracket b) {
             if (r <= b.rounds.length)
               ListView(
                 children: [
+                  if (r == 1 && b.header != null) b.header!,
                   for (final m in b.order?.call(r, b.rounds[r - 1]) ?? b.rounds[r - 1])
                     if (m.home.id != m.away.id) // a bye is not a game
                       _GameCard(
@@ -211,6 +217,84 @@ class NationalTournamentScreen extends StatelessWidget {
   }
 }
 
+/// The NIT (league/nit.dart; not in the original), laid out like the other brackets: one tab per round,
+/// each game titled with its bracket ("Durham Bracket · First Round"); NIT seeds. While the user's school
+/// can still turn its bid down, round 1 opens with the invitation and a Decline button.
+class NitScreen extends StatefulWidget {
+  const NitScreen({super.key});
+
+  @override
+  State<NitScreen> createState() => _NitScreenState();
+}
+
+class _NitScreenState extends State<NitScreen> {
+  Future<void> _decline() async {
+    final league = context.app.league!;
+    final style = context.style;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        backgroundColor: style.frontColor,
+        title: Text('Decline the NIT?', style: style.bold(size: 20)),
+        content: Text(
+          'Your season ends now, and the next school in line takes your place.',
+          style: style.plain(color: style.textColor, size: 16),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Keep Playing')),
+          TextButton(onPressed: () => Navigator.of(ctx).pop(true), child: const Text('Decline')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    league.declineNit();
+    context.app.leagueChanged();
+    setState(() {});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final league = context.app.league!;
+    final style = context.style;
+    final perRound = [for (var r = 1; r <= league.nitRounds; r++) league.nitSize >> r];
+    String bracketOf(int round, int index) {
+      final games = perRound[round - 1];
+      if (games < 4) return '';
+      return '${league.nitBracketName(index ~/ (games ~/ 4))} · ';
+    }
+
+    return _bracketScaffold(
+      context,
+      _Bracket(
+        title: 'NIT',
+        tabs: league.nitRoundNames,
+        firstWeek: Nit.firstWeek,
+        rounds: league.nit,
+        gameTitle: (r, i) => '${bracketOf(r, i)}${league.nitRoundName(r)}',
+        futureTitle: (r, n) => '${bracketOf(r, n - 1)}${league.nitRoundName(r)}',
+        seedOf: (s) => league.nitSeeds[s.id] ?? 0,
+        futureGames: (r) => perRound[r - 1],
+        header: league.canDeclineNit
+            ? Card(
+                color: style.frontColor,
+                elevation: 6,
+                margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
+                child: ListTile(
+                  title: Text(
+                    "You're in as a ${league.nitSeeds[league.userSchoolId]} seed",
+                    style: style.bold(size: 16),
+                  ),
+                  subtitle: Text('You can turn the bid down before your first game.', style: style.plain(size: 14)),
+                  trailing: TextButton(onPressed: _decline, child: const Text('Decline')),
+                ),
+              )
+            : null,
+      ),
+    );
+  }
+}
+
 /// A mid-season tournament's bracket (league/midseason.dart), laid out like the other brackets: one tab
 /// per round (Quarterfinals, Semifinals, Final Round), four games each; seeds are the field's.
 class EventBracketScreen extends StatelessWidget {
@@ -269,7 +353,6 @@ class _GameCard extends StatelessWidget {
     final league = context.app.league!;
     PlayedGame? find() => firstFour ? league.firstFourGame(matchup) : league.playedGame(matchup.home.id, week);
     final g = find();
-    final original = style.mode == UiMode.original;
     // this card's game can be played now: a First Four game while the First Four is on, any other game
     // of the current week after it
     final playable = week == league.userWeek && league.canSimWeek && firstFour == league.firstFourPending;
@@ -304,9 +387,9 @@ class _GameCard extends StatelessWidget {
     final ot = r?.overtimes ?? 0;
     return Card(
       color: style.frontColor,
-      elevation: original ? 6 : 1,
+      elevation: 6,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: Column(
         children: [
           ListTile(
@@ -376,7 +459,6 @@ class _FutureGameCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = context.style;
-    final original = style.mode == UiMode.original;
     Widget tbd() => ListTile(
       dense: true,
       leading: const CircleAvatar(radius: 18, backgroundColor: Colors.grey, child: Text('')),
@@ -384,9 +466,9 @@ class _FutureGameCard extends StatelessWidget {
     );
     return Card(
       color: style.frontColor,
-      elevation: original ? 6 : 1,
+      elevation: 6,
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(original ? 8 : 14)),
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
       child: Column(
         children: [
           ListTile(dense: true, title: Text(title, style: style.plain(size: 15))),

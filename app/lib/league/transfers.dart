@@ -138,6 +138,7 @@ extension Transfers on League {
     grantNilFunds();
     nilAsks.clear();
     userTransfersOut.clear();
+    coachFollowers.clear();
     final values = playerValues();
     final lastSeasons = _lastSeasons();
     final byId = {
@@ -180,18 +181,53 @@ extension Transfers on League {
           a.paid = true;
         }
       }
+      final followers = s.id == userFormerSchoolId ? _rollFollowers(s, lastSeasons) : const <int>{};
       for (final a in asks) {
+        if (followers.contains(a.player)) continue;
         if (rng.nextInt(100) < (a.paid == true ? a.paidRisk : a.risk)) {
           enterPortal(byId[a.player]!, lastSeasons: lastSeasons);
         }
       }
     }
+    userFormerSchoolId = -1;
     nilAsks.sort((a, b) => b.risk.compareTo(a.risk));
     offseasonStep = 'retention';
     appLog.game(
       'Retention opened: ${nilAsks.length} of your players at risk '
       '(${nilAsks.where((a) => a.ask >= minAsk).length} asking for NIL), ${portalPlayers.length} in the portal',
     );
+  }
+
+  /// The interest bonus a follower has in the user's school (recruitInterestInSchool's scale, where a
+  /// recruit's whole interest is about 5-10).
+  static const followInterest = 4.0;
+
+  /// His chance (percent) of following the user from [old] to the user's new school: 10, + a third of
+  /// the prestige gained by the move, + 5 for a starter, − 5 for a senior-to-be; 3..30 (about one or two
+  /// players a move).
+  int followChance(Player p, School old) {
+    final gain = (userSchool.prestige - old.prestige) / 3;
+    final chance = 10 + gain + (depthOf(p) <= 2 ? 5 : 0) - (p.gradeid >= 4 ? 5 : 0);
+    return bind(chance.round(), 3, 30).toInt();
+  }
+
+  /// The user left [old] for another job: some of the players he coached there enter the portal wanting
+  /// to follow him. They are told to the user, like more his new school, and must still be recruited.
+  /// Returns their player ids.
+  Set<int> _rollFollowers(School old, Map<int, PlayerSeason> lastSeasons) {
+    final ids = <int>{};
+    for (final p in [...rosters[old.id]!]) {
+      if (p.onScholarship != 1 || rng.nextInt(100) >= followChance(p, old)) continue;
+      enterPortal(p, lastSeasons: lastSeasons);
+      ids.add(p.id);
+      coachFollowers.add(transferIdBase + p.id);
+      _notifyUser(
+        '${p.position} ${p.name} entered the transfer portal from ${old.school} and wants to follow you to '
+        '${userSchool.school}. You still have to recruit him.',
+        p.id,
+      );
+    }
+    return ids;
   }
 
   /// Where a player who left the user's school stands: in the portal, committed (to whom), back home,

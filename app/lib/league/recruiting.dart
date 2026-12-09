@@ -284,9 +284,13 @@ extension Recruiting on League {
     final rank = (rankScale - s.nationalRanking) / rankScale - (n - r.natrank) / n;
     final v =
         (history * 2.0 + mins * 4.0 + program * 3.0 + rec + style * 0.5 + location * 0.5 + distance * 4 + rank * 2.0) *
-        (2 / 3);
+            (2 / 3) +
+        (isFollowing(r, s) ? Transfers.followInterest : 0);
     return v / (1.0 + recruitsAtPosition / 50);
   }
+
+  /// A transfer who wants to follow the user from his old school, looking at the user's school.
+  bool isFollowing(Recruit r, School s) => s.id == userSchoolId && coachFollowers.contains(r.id);
 
   double _recentWinning(School s) {
     var history = 0.0;
@@ -392,7 +396,8 @@ extension Recruiting on League {
           .where(
             (s) =>
                 s.id != r.transferFrom &&
-                !(s.prestige < recruitPrestigeThreshold(r) || weight[s.id]![r.positionid]! > 50),
+                !((s.prestige < recruitPrestigeThreshold(r) && !isFollowing(r, s)) ||
+                    weight[s.id]![r.positionid]! > 50),
           )
           .toList();
       final schoolInt = {

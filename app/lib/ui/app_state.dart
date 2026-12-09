@@ -15,20 +15,18 @@ import '../league/save_store.dart';
 import '../news/news_ai.dart';
 import 'style.dart';
 
-/// App-wide state. Preferences (interface style, dark mode, dismissed tutorials) are persisted the way
+/// App-wide state. Preferences (dark mode, dismissed tutorials) are persisted the way
 /// the original used `preferences` (initNewCoach, initDashboard, darkMode, ...).
 class AppState extends ChangeNotifier {
   AppState({SharedPreferences? prefs, this.saves}) : _prefs = prefs {
     final p = prefs;
     if (p != null) {
-      mode = p.getString(_kMode) == UiMode.modern.name ? UiMode.modern : UiMode.original;
       dark = p.getBool(_kDark) ?? false;
       seenTutorials.addAll(p.getStringList(_kTutorials) ?? const []);
       enhancedNews = p.getBool(_kEnhancedNews) ?? true;
     }
   }
 
-  static const _kMode = 'uiMode';
   static const _kDark = 'darkMode';
   static const _kTutorials = 'seenTutorials';
   static const _kEnhancedNews = 'enhancedNews';
@@ -51,7 +49,6 @@ class AppState extends ChangeNotifier {
   final SharedPreferences? _prefs;
   GameData? data;
   League? league;
-  UiMode mode = UiMode.original;
   bool dark = false;
 
   /// Enhanced News: game stories written by the on-device model (Apple Intelligence on iOS).
@@ -61,16 +58,10 @@ class AppState extends ChangeNotifier {
   /// "It's time to ..." tutorials already dismissed (original keys: initNewCoach, initNewGame, ...).
   final Set<String> seenTutorials = {};
 
-  AppStyle get style => mode == UiMode.original ? OriginalStyle(dark: dark) : ModernStyle(dark: dark);
+  AppStyle get style => OriginalStyle(dark: dark);
 
   Future<GameData> loadData() async =>
       data ??= await GameData.load((n) => rootBundle.loadString('assets/data/$n.json', cache: false));
-
-  void setMode(UiMode m) {
-    mode = m;
-    _prefs?.setString(_kMode, m.name);
-    notifyListeners();
-  }
 
   void setDark(bool v) {
     dark = v;
