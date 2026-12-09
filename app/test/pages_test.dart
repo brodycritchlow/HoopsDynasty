@@ -12,6 +12,7 @@ import 'package:campus_dynasty/ui/screens/conference_page.dart';
 import 'package:campus_dynasty/ui/screens/rankings_screen.dart';
 import 'package:campus_dynasty/ui/screens/roster_screen.dart';
 import 'package:campus_dynasty/ui/screens/school_page.dart';
+import 'package:campus_dynasty/ui/style.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -105,12 +106,15 @@ void main() {
   testWidgets('Player page: overview, ratings, statistics, game log, history', (tester) async {
     final p = l.rosters[l.userSchoolId]!.firstWhere((p) => l.playerHistory.any((h) => h.player == p.id));
     await show(tester, PlayerScreen(player: p, school: l.userSchool));
-    expect(find.text('Recruiting Profile'), findsOneWidget);
+    // header: Grade · face · Position
+    expect(find.text('Grade'), findsWidgets);
+    expect(find.byType(PlayerAvatar), findsOneWidget);
+    expect(find.text('Information'), findsOneWidget);
     await tab(tester, 'Ratings');
     expect(find.text('Interior Defense'), findsOneWidget);
     await tab(tester, 'Statistics');
     expect(find.text('Season Averages'), findsOneWidget);
-    await tab(tester, 'Schedule');
+    await tab(tester, 'Games');
     expect(find.textContaining('P: '), findsWidgets);
     await tab(tester, 'History');
     expect(find.text('${l.userSeason - 1 + 2018}'), findsOneWidget);

@@ -68,6 +68,16 @@ extension Nit on League {
 
   bool get userInNit => nitSeeds.containsKey(userSchoolId);
 
+  /// Week 35 with the First Four still to play and the user's NIT first-round game waiting behind it: the
+  /// user plays (or sims) his own game and the First Four is simulated just before it.
+  bool get userNitGameAfterFirstFour =>
+      firstFourPending && firstFourOf(userSchoolId) == null && nitGameLabel(userSchoolId, userWeek) != null;
+
+  /// Plays the First Four first when [userNitGameAfterFirstFour], so the next simWeek plays the user's game.
+  void clearFirstFourForNit() {
+    if (userNitGameAfterFirstFour) simWeek();
+  }
+
   /// The user can still turn the bid down: invited, and the first round not played yet.
   bool get canDeclineNit =>
       userInNit && nit.length == 1 && userWeek == firstWeek && playedGame(userSchoolId, firstWeek) == null;

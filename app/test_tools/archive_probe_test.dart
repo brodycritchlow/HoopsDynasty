@@ -11,7 +11,7 @@ import 'package:campus_dynasty/league/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Converts a copy of an exported format 1 save to the season archive and times it:
-/// flutter test test_tools/archive_probe_test.dart --dart-define=SAVE_BACKUP=<Documents dir> [--dart-define=SAVE_SLOT=2]
+/// flutter test test_tools/archive_probe_test.dart --dart-define=SAVE_BACKUP=`<Documents dir>` [--dart-define=SAVE_SLOT=2]
 /// The source folder is only read; everything is written to a temp copy.
 void main() {
   const directory = String.fromEnvironment('SAVE_BACKUP');

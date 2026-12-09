@@ -2,7 +2,6 @@
 import 'dart:io';
 
 import 'package:campus_dynasty/data/game_data.dart';
-import 'package:campus_dynasty/league/league.dart';
 import 'package:campus_dynasty/league/realignment.dart';
 import 'package:campus_dynasty/league/save_store.dart';
 import 'package:flutter_test/flutter_test.dart';

@@ -10,7 +10,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// Builds a save at the Retention screen right after the user was hired away, with players from his old
 /// school in the portal wanting to follow him (coach followers). Simulated through the real flow:
 /// season, carousel (the user takes the best open job), draft, retention.
-///   flutter test test_tools/follower_save_test.dart --dart-define=OUT=<dir> --dart-define=SLOT=4
+///   flutter test test_tools/follower_save_test.dart --dart-define=OUT=`<dir>` --dart-define=SLOT=4
 void main() {
   test('follower save', () async {
     const out = String.fromEnvironment('OUT');

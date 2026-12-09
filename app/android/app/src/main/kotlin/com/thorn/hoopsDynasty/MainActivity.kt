@@ -1,4 +1,4 @@
-package com.thorn.campus_dynasty
+package com.thorn.hoopsDynasty
 
 import io.flutter.embedding.android.FlutterActivity
 

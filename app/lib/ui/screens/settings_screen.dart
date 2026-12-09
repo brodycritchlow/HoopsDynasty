@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'bug_report_screen.dart';
 
 import '../../news/news_ai.dart';
+import '../../util/app_log.dart';
 import '../app_state.dart';
 import '../style.dart';
 
@@ -103,7 +104,7 @@ class SettingsScreen extends StatelessWidget {
         ),
       Padding(
         padding: const EdgeInsets.all(24),
-        child: Center(child: Text('Version 0.9.0 (rebuild of 0.8.33)', style: style.plain(size: 13))),
+        child: Center(child: Text('Version ${appVersion.split('+').first}', style: style.plain(size: 13))),
       ),
     ];
 

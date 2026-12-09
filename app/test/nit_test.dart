@@ -219,6 +219,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('an NIT school plays its first round straight away: the First Four is simulated before it', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1170, 2532);
+    tester.view.devicePixelRatio = 3;
+    addTearDown(tester.view.reset);
+    final l = atSelection(seed: 21);
+    expect(l.firstFourPending, isTrue);
+    final mine = l.nit.first[2].home;
+    l.userCoach.userCoach = 0;
+    l.userSchoolId = mine.id;
+    l.coachBySchool[mine.id]!.userCoach = 1;
+    expect(l.userNitGameAfterFirstFour, isTrue);
+    final state = AppState()
+      ..seenTutorials.add('dashboard')
+      ..startLeague(l);
+    await tester.pumpWidget(CampusDynastyApp(state: state));
+    await settle(tester);
+    // the usual buttons, not "Sim First Four"
+    expect(find.text('Sim First Four'), findsNothing);
+    expect(find.text('Play Game'), findsOneWidget);
+    expect(find.text('NIT First Round'), findsOneWidget);
+    await tester.tap(find.text('Sim Game'));
+    await settle(tester);
+    expect(l.firstFourPlayed, isTrue);
+    final g = l.playedGame(mine.id, Nit.firstWeek);
+    expect(g, isNotNull);
+    expect(l.isNitGame(g!), isTrue);
+    expect(l.userWeek, Nit.firstWeek + 1);
+  });
+
   test('job security: an NIT bid is not a National Tournament bid', () {
     final l = atSelection(seed: 21);
     final s = l.nit.first.first.home;

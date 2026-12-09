@@ -37,8 +37,9 @@ void main() {
         );
       }
       for (final n in l.news.skip(newsBefore)) {
-        if (n.story.contains('national rivals') || n.story.contains('rivalry'))
+        if (n.story.contains('national rivals') || n.story.contains('rivalry')) {
           print('year $year w${n.week} ${n.story}');
+        }
       }
       for (final c in l.conferences) {
         final n = l.schools.where((s) => s.conference == c.name).length;

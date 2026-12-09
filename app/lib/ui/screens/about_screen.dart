@@ -1,12 +1,13 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../util/app_log.dart';
 import '../app_state.dart';
 
-/// About: the horizontal logo, the blurb and the version.
+/// About: the blurb and the version (the original logo was removed).
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key});
 
-  static const version = '0.8.33';
+  static String get version => appVersion.split('+').first;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +24,6 @@ class AboutScreen extends StatelessWidget {
       body: ListView(
         padding: const EdgeInsets.all(16),
         children: [
-          Image.asset('assets/images/cdblueh.png', fit: BoxFit.contain, height: 90),
           const SizedBox(height: 16),
           style.section(
             children: [

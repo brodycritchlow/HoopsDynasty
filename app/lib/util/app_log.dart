@@ -7,7 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 /// The app's log (not in the original): errors with their stack traces and a trail of what the player
 /// did before them (sims, offseason steps, saves). Kept in memory for Settings > Logs and appended to
-/// `<Documents>/logs/campus_dynasty.log` (visible in the iOS Files app); the file is rotated to `.1` past
+/// `<Documents>/logs/hoops_dynasty.log` (visible in the iOS Files app); the file is rotated to `.1` past
 /// [maxBytes].
 class AppLog {
   AppLog._();
@@ -35,7 +35,7 @@ class AppLog {
     try {
       final dir = Directory('${(await getApplicationDocumentsDirectory()).path}/logs');
       await dir.create(recursive: true);
-      final f = File('${dir.path}/campus_dynasty.log');
+      final f = File('${dir.path}/hoops_dynasty.log');
       String? lastLine;
       if (await f.exists()) {
         if (await f.length() > maxBytes) await f.rename('${f.path}.1');
@@ -163,7 +163,7 @@ class AppLog {
 AppLog get appLog => AppLog.instance;
 
 /// The app version (pubspec.yaml's; a test keeps them equal).
-const appVersion = '0.9.0+1';
+const appVersion = '0.1.0+1';
 
 /// Logs the screens the user opens and leaves (the steps to reproduce a bug). A route's screen is the
 /// first widget in it named like `...Screen` / `...Page` (dialogs and sheets are logged by kind).

@@ -21,7 +21,7 @@ import tempfile
 import install_iphone as iphone
 
 APP = iphone.APP
-BUNDLE_ID = 'com.thorn.campusDynasty'
+BUNDLE_ID = 'com.thorn.hoopsDynasty'
 PROBE = 'test_tools/realignment_report_test.dart'
 MARKER = '│ '
 

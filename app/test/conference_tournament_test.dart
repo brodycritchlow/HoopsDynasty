@@ -121,9 +121,13 @@ void main() {
     expect(find.text('Sim Tournament'), findsOneWidget);
     expect(find.text('Play Game'), findsNothing);
 
-    // drawer -> Conference Tournament, opens on the Quarterfinals tab
+    // drawer -> Tournaments -> Conference Tournament, opens on the Quarterfinals tab
     await tester.tap(find.byTooltip('Open navigation menu'));
     await settle(tester);
+    await tester.tap(find.text('Tournaments'));
+    await settle(tester);
+    // the user is out: where it ended
+    expect(find.textContaining('Out in the First Round'), findsOneWidget);
     await tester.tap(find.text('Conference Tournament'));
     await settle(tester);
     expect(find.text('Quarterfinal'), findsWidgets);
@@ -134,6 +138,8 @@ void main() {
     expect(find.byTooltip('View Box Score'), findsWidgets);
     expect(find.textContaining('F'), findsWidgets);
     await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack(); // and Tournaments
     await settle(tester);
 
     // Sim Tournament plays it out

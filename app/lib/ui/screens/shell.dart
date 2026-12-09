@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'school_page.dart';
 import 'statistics_screen.dart';
+import 'tournaments_screen.dart';
 import 'history_screen.dart';
 import 'awards_screen.dart';
 import '../../league/league.dart';
@@ -12,10 +13,8 @@ import '../style.dart';
 import '../../util/app_log.dart';
 import 'box_score_screen.dart';
 import 'conference_invitation_screen.dart';
-import 'conference_tournament_screen.dart';
 import 'dashboard_tabs.dart';
 import 'loading_sim_screen.dart';
-import 'midseason_screen.dart';
 import 'offseason_screens.dart';
 import 'rankings_screen.dart';
 import 'rivalries_screen.dart';
@@ -76,6 +75,8 @@ class _ShellState extends State<Shell> {
     final nav = Navigator.of(context);
     setState(() => _busy = true);
     await Future<void>.delayed(const Duration(milliseconds: 30));
+    // an NIT school doesn't wait on the First Four: it is simulated just before the user's game
+    if (!all) league.clearFirstFourForNit();
     final week = league.userWeek;
     final firstFour = league.firstFourPending;
     appLog.step(
@@ -133,29 +134,18 @@ class _ShellState extends State<Shell> {
         child: ListView(
           padding: const EdgeInsets.symmetric(vertical: 8),
           children: [
-            // pages(): Dashboard, School, Strategy, Statistics, Rankings, News, the tournament (Conference in
-            // weeks 31-34, National from 35), History, Rivalries (not in the original), Awards (weeks 35-41), Settings
-            _navItem(Icons.dashboard, 'Dashboard', () => _go(2)),
+            // grouped (the original's pages() was one flat list; Dashboard and News are bottom-bar tabs, and
+            // every tournament is under Tournaments instead of coming and going)
+            _navHeader('Your Program'),
             _navItem(Icons.school, 'School', () => _push(SchoolPage(school: league.userSchool))),
             _navItem(Icons.people, 'Strategy', () => _push(const StrategyScreen())),
-            _navItem(Icons.bar_chart, 'Statistics', () => _push(const StatisticsScreen())),
-            _navItem(Icons.format_list_numbered, 'Rankings', () => _push(const RankingsPage())),
-            _navItem(Icons.new_releases, 'News', () => _go(3)),
-            if (league.inConferenceTournament)
-              _navItem(Icons.account_tree, 'Conference Tournament', () => _push(const ConferenceTournamentScreen())),
-            if (league.userWeek > conferenceChampionshipWeek)
-              _navItem(Icons.emoji_events, 'National Tournament', () => _push(const NationalTournamentScreen())),
-            if (league.nit.isNotEmpty) _navItem(Icons.emoji_events_outlined, 'NIT', () => _push(const NitScreen())),
-            if (league.events.isNotEmpty && league.userWeek <= nationalChampionshipWeek + 1)
-              _navItem(
-                Icons.account_tree_outlined,
-                'Mid-Season Tournaments',
-                () => _push(const MidseasonEventsScreen()),
-              ),
-            _navItem(Icons.history, 'History', () => _push(const HistoryScreen())),
             _navItem(Icons.local_fire_department, 'Rivalries', () => _push(const RivalriesScreen())),
-            if (league.userWeek > conferenceChampionshipWeek && league.userWeek < coachProgressWeek)
-              _navItem(Icons.military_tech, 'Awards', () => _push(const AwardsScreen())),
+            _navHeader('League'),
+            _navItem(Icons.format_list_numbered, 'Rankings', () => _push(const RankingsPage())),
+            _navItem(Icons.bar_chart, 'Statistics', () => _push(const StatisticsScreen())),
+            _navItem(Icons.emoji_events, 'Tournaments', () => _push(const TournamentsScreen())),
+            _navItem(Icons.military_tech, 'Awards', () => _push(const AwardsScreen())),
+            _navItem(Icons.history, 'History', () => _push(const HistoryScreen())),
             const Divider(indent: 16, endIndent: 16),
             _navItem(Icons.settings, 'Settings', () => _push(const SettingsPage())),
           ],
@@ -305,7 +295,10 @@ class _ShellState extends State<Shell> {
       );
       // DashboardState.build: once the user is out of (or not in) a tournament the buttons become
       // Sim Round / Sim Tournament
-      fabs = league.firstFourPending && league.firstFourOf(league.userSchoolId) == null
+      fabs =
+          league.firstFourPending &&
+              league.firstFourOf(league.userSchoolId) == null &&
+              !league.userNitGameAfterFirstFour
           // the First Four is on and the user is not in it: play it before the First Round
           ? Row(
               mainAxisAlignment: MainAxisAlignment.spaceEvenly,
@@ -359,6 +352,14 @@ class _ShellState extends State<Shell> {
         floatingActionButtonLocation: FloatingActionButtonLocation.centerFloat,
         floatingActionButton: fabs,
       ),
+    );
+  }
+
+  Widget _navHeader(String label) {
+    final style = context.style;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+      child: Text(label.toUpperCase(), style: style.plain(color: style.greyText, size: 13).copyWith(letterSpacing: 1)),
     );
   }
 

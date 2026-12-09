@@ -458,3 +458,11 @@ Recruit page header, Overview and Schools cards. Offseason FABs use the navy sec
   rival weighs like a conference tournament one; heat like a first-round meeting), First Four detection
   (Lite), job-security wording ("knocked out of the NIT"). History rows gain `nit` (1-5 round, 6 champion;
   "NIT Champions"); archived results flag NIT games (bit 14; overtimes now 6 bits).
+
+## Menu (2026-12-08)
+
+- **[Differs] Grouped menu**: Your Program (School, Strategy, Rivalries), League (Rankings, Statistics,
+  Tournaments, Awards, History), Settings. Dashboard and News are only in the bottom bar. The tournaments
+  (Mid-Season, Conference, National, NIT) are one **Tournaments** page (`tournaments_screen.dart`) with the
+  user's status in each ("4 seed · Second Round", "Out in the Quarterfinal", "Projected: 5 seed", "No bid");
+  ones not set yet are greyed. Awards is always in the menu (empty note before the first awards).

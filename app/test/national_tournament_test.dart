@@ -244,7 +244,14 @@ void main() {
 
     await tester.tap(find.byTooltip('Open navigation menu'));
     await settle(tester);
-    expect(find.text('Conference Tournament'), findsNothing); // pages(): replaced from week 35
+    // the menu: one Tournaments entry (no separate tournament items), every tournament listed there
+    expect(find.text('National Tournament'), findsNothing);
+    await tester.tap(find.text('Tournaments'));
+    await settle(tester);
+    expect(find.text('Conference Tournament'), findsOneWidget);
+    expect(find.text('NIT'), findsOneWidget);
+    // the user's status in each: out of the conference tournament, and the national result or no bid
+    expect(find.textContaining(RegExp(r'^(Out in the|Won in the|Champions|No bid|\d+ seed · )')), findsWidgets);
     await tester.tap(find.text('National Tournament'));
     await settle(tester);
     // opens on the Second Round: region titles, nothing played yet
@@ -255,6 +262,8 @@ void main() {
     expect(find.text('North Super Sixteen'), findsWidgets); // future placeholders
     expect(find.text('--'), findsWidgets);
     await tester.pageBack();
+    await settle(tester);
+    await tester.pageBack(); // and Tournaments
     await settle(tester);
 
     await tester.tap(find.text('Sim Tournament'));

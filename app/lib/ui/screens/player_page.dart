@@ -8,7 +8,7 @@ import '../../model/school.dart';
 import '../app_state.dart';
 import '../style.dart';
 import '../widgets.dart';
-import 'dashboard_tabs.dart' show openGame, scoreLine;
+import 'dashboard_tabs.dart' show openGame, openSchool, scoreLine;
 import 'page_sections.dart' show emptyNote;
 
 /// PlayerPagev2: Overview, Ratings, Statistics, Schedule (game log) and History.
@@ -20,57 +20,99 @@ class PlayerScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = context.style;
+    final isUser = school.id == context.app.league?.userSchool.id;
+    Widget headerStat(String label, String value) => Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(label, style: style.plain(color: style.greyText, size: 17)),
+        Text(value, style: style.bold(size: 34)),
+      ],
+    );
+    const tabBarHeight = 72.0, headerHeight = 170.0;
     return DefaultTabController(
       length: 5,
       child: Scaffold(
-        appBar: style.appBar(
-          context,
-          title: player.name,
-          school: school,
-          actions: [
-            // only the user's own players can be edited
-            if (school.id == context.app.league?.userSchool.id)
-              IconButton(
-                tooltip: 'Edit Player',
-                icon: const Icon(Icons.edit),
-                onPressed: () async {
-                  await editPlayer(context, player);
-                  if (context.mounted) (context as Element).markNeedsBuild();
-                },
+        backgroundColor: style.backColor,
+        body: NestedScrollView(
+          headerSliverBuilder: (context, _) => [
+            SliverAppBar(
+              pinned: true,
+              elevation: 0,
+              scrolledUnderElevation: 0,
+              foregroundColor: style.greyText,
+              backgroundColor: style.frontColor,
+              centerTitle: true,
+              toolbarHeight: 64,
+              expandedHeight: 64 + headerHeight + tabBarHeight,
+              shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(bottom: Radius.circular(12))),
+              title: Text(player.name, style: style.plain(color: style.textColor, size: 22)),
+              actions: [
+                // only the user's own players can be edited
+                if (isUser)
+                  IconButton(
+                    tooltip: 'Edit Player',
+                    icon: const Icon(Icons.edit),
+                    onPressed: () async {
+                      await editPlayer(context, player);
+                      if (context.mounted) (context as Element).markNeedsBuild();
+                    },
+                  ),
+              ],
+              // Grade · the player's face · Position; collapses on scroll, the tabs stay pinned
+              flexibleSpace: FlexibleSpaceBar(
+                collapseMode: CollapseMode.pin,
+                background: SafeArea(
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: 64, bottom: tabBarHeight),
+                    child: Row(
+                      children: [
+                        Expanded(child: Center(child: headerStat('Grade', player.grade))),
+                        PlayerAvatar(
+                          appearance: player.appearance,
+                          jersey: player.jersey,
+                          school: school,
+                          scale: 3.3,
+                          background: style.dark ? Colors.white10 : Colors.black12,
+                        ),
+                        Expanded(child: Center(child: headerStat('Position', player.position))),
+                      ],
+                    ),
+                  ),
+                ),
               ),
+              bottom: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                labelColor: style.textColor,
+                unselectedLabelColor: style.greyText,
+                indicatorColor: schoolColorSensitive(school, dark: style.dark),
+                indicatorSize: TabBarIndicatorSize.tab,
+                labelStyle: style.plain(size: 15),
+                unselectedLabelStyle: style.plain(size: 15),
+                tabs: const [
+                  Tab(icon: Icon(Icons.list), text: 'Overview'),
+                  Tab(icon: Icon(Icons.toggle_on), text: 'Ratings'),
+                  Tab(icon: Icon(Icons.bar_chart), text: 'Statistics'),
+                  Tab(icon: Icon(Icons.calendar_month), text: 'Games'),
+                  Tab(icon: Icon(Icons.history), text: 'History'),
+                ],
+              ),
+            ),
           ],
-          bottom: TabBar(
-            isScrollable: true,
-            tabAlignment: TabAlignment.start,
-            labelColor: contrastOn(schoolPrimary(school)),
-            unselectedLabelColor: contrastOn(schoolPrimary(school)).withValues(alpha: 0.7),
-            indicatorColor: contrastOn(schoolPrimary(school)),
-            labelStyle: style.bold(size: 15),
-            unselectedLabelStyle: style.plain(size: 15),
-            tabs: const [
-              Tab(text: 'Overview'),
-              Tab(text: 'Ratings'),
-              Tab(text: 'Statistics'),
-              Tab(text: 'Schedule'),
-              Tab(text: 'History'),
+          body: TabBarView(
+            children: [
+              _Overview(p: player, school: school),
+              _Ratings(p: player, school: school),
+              _Statistics(p: player),
+              _GameLog(p: player),
+              _History(p: player),
             ],
           ),
-        ),
-        body: TabBarView(
-          children: [
-            _Overview(p: player, school: school),
-            _Ratings(p: player, school: school),
-            _Statistics(p: player),
-            _GameLog(p: player),
-            _History(p: player),
-          ],
         ),
       ),
     );
   }
 }
-
-const _grades = {1: 'Freshman', 2: 'Sophomore', 3: 'Junior', 4: 'Senior'};
 
 class _Overview extends StatelessWidget {
   const _Overview({required this.p, required this.school});
@@ -89,19 +131,57 @@ class _Overview extends StatelessWidget {
     final byPro = [...all]..sort((a, b) => b.pro.compareTo(a.pro));
     final proRank = byPro.indexOf(p) + 1;
     final projected = proRank <= 60 ? '${proRank <= 30 ? 1 : 2}-${proRank <= 30 ? proRank : proRank - 30}' : 'N/A';
+    // label left, value right (as on the coach page)
+    Widget row(String t, String v) => ListTile(
+      dense: true,
+      title: Text(t, style: style.plain(color: style.textColor, size: 15)),
+      trailing: Text(v, style: style.bold(size: 16)),
+    );
+    // career games against four full seasons (the player's xp is never advanced)
+    final experience = (p.carg / (4 * 32)).clamp(0.0, 1.0);
     return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
+      padding: const EdgeInsets.only(top: 8, bottom: 24),
       children: [
         style.section(
           children: [
             ListTile(
-              leading: SchoolAvatar(school),
-              title: SchoolName(school, color: style.textColor),
-              subtitle: Text(school.mascot, style: style.plain(size: 14)),
-              trailing: Text(school.record, style: style.plain(size: 14)),
+              contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              leading: SchoolAvatar(school, size: 50),
+              title: SchoolName(
+                school,
+                size: 20,
+                color: style.textColor,
+                prefix: school.nationalRanking <= 25 ? '(${school.nationalRanking}) ' : null,
+              ),
+              subtitle: Text(school.mascot, style: style.plain(size: 15)),
+              trailing: Text(school.record, style: style.plain(size: 16)),
+              onTap: () => openSchool(context, school),
             ),
           ],
         ),
+        style.section(
+          title: 'Information',
+          children: [
+            row('Hometown', '${p.hometown}, ${p.homestate}'),
+            row('Grade', p.grade),
+            row('Position', p.position),
+            row('Archetype', archetype),
+            ListTile(
+              dense: true,
+              title: Text('Experience', style: style.plain(color: style.textColor, size: 15)),
+              trailing: SizedBox(
+                width: 56,
+                child: LinearProgressIndicator(
+                  value: experience,
+                  minHeight: 6,
+                  color: accent,
+                  backgroundColor: style.dark ? Colors.black45 : Colors.black12,
+                ),
+              ),
+            ),
+          ],
+        ),
+        style.section(title: 'Measurements', children: [row('Height', heightDisplay(p)), row('Weight', p.weight)]),
         style.section(
           title: 'Ratings',
           children: [
@@ -119,28 +199,13 @@ class _Overview extends StatelessWidget {
           ],
         ),
         style.section(
-          title: 'Information',
-          children: [
-            style.statRow('Hometown', '${p.hometown}, ${p.homestate}'),
-            style.statRow('Grade', _grades[p.gradeid] ?? p.grade),
-            style.statRow('Position', p.position),
-            style.statRow('Archetype', archetype),
-            style.statRow('Experience', '${p.xp}'),
-            style.statRow('Jersey', '#${p.jersey}'),
-          ],
-        ),
-        style.section(
           title: 'Recruiting Profile',
           children: [
-            style.statRow('National Rank', p.natrank > 0 ? '${p.natrank}' : 'N/A'),
-            style.statRow('Position Rank', p.posrank > 0 ? '${p.posrank}' : 'N/A'),
-            style.statRow('Potential', '${p.pot}'),
+            row('National Rank', p.natrank > 0 ? '${p.natrank}' : 'N/A'),
+            row('Position Rank', p.posrank > 0 ? '${p.posrank}' : 'N/A'),
           ],
         ),
-        style.section(
-          title: 'Draft',
-          children: [style.statRow('Pro Potential', '${p.pro}'), style.statRow('Projected Draft Position', projected)],
-        ),
+        style.section(title: 'Draft', children: [row('Projected Draft Position', projected)]),
         style.section(
           title: 'Awards',
           children: awards.isEmpty
@@ -209,10 +274,6 @@ class _Ratings extends StatelessWidget {
             bar('Blocking', p.blk),
             const SizedBox(height: 8),
           ],
-        ),
-        style.section(
-          title: 'Measurements',
-          children: [style.statRow('Height', heightDisplay(p)), style.statRow('Weight', p.weight)],
         ),
       ],
     );
